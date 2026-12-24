@@ -21,6 +21,11 @@ export const DEFAULTS = {
   accent: '#fff1a8', // สีปากกาไฮไลต์
 };
 
+const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** สีตัวอักษรที่อ่านออกชัดที่สุดบนพื้นสีนี้ */
+export const inkOn = (hex) => contrast(hex, '#1d1f23') >= contrast(hex, '#ffffff') ? '#1d1f23' : '#ffffff';
+
 /** ข้อความจาก OCR -> {parts, note, sure}; sure=false แปลว่าต้องให้คนตรวจ */
 export function parseCode(text, codes) {
   const raw = text.replace(/\s/g, '');
@@ -103,6 +108,17 @@ export function googleLink(e) {
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title(e), dates: range, ctz: 'Asia/Bangkok', details: describe(e) })}`;
 }
 
+/** นาทีก่อนเริ่มเวรที่จะเตือน เรียงจากไกลไปใกล้; เตือนล่วงหน้านาน ๆ ที่ตกช่วง 22:00-06:00 ย้ายไป 20:00 ของคืนนั้น จะได้ไม่ปลุกกลางดึก */
+export function alertsFor(e, settings) {
+  const start = Date.parse(`${e.start}:00Z`);
+  return [...new Set(settings.alerts.map((min) => {
+    const t = new Date(start - min * 6e4), h = t.getUTCHours();
+    if (min < 360 || (h >= 6 && h < 22)) return min;
+    if (h < 6) t.setUTCDate(t.getUTCDate() - 1);
+    return (start - t.setUTCHours(20, 0, 0, 0)) / 6e4;
+  }))].sort((a, b) => b - a);
+}
+
 export function toICS(events, settings, now, device) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shift Calendar//TH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:เวร'];
   const seen = {};
@@ -112,7 +128,7 @@ export function toICS(events, settings, now, device) {
     if (e.allDay) L.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${addDay(e.date).replace(/-/g, '')}`, 'TRANSP:TRANSPARENT');
     else L.push(`DTSTART:${utc(e.start)}`, `DTEND:${utc(e.end)}`);
     L.push(`SUMMARY:${esc(title(e))}`, `DESCRIPTION:${esc(describe(e))}`);
-    if (!e.allDay) for (const min of settings.alerts) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title(e))}`, `TRIGGER:-PT${min}M`, 'END:VALARM');
+    if (!e.allDay) for (const min of alertsFor(e, settings)) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title(e))}`, `TRIGGER:-PT${min}M`, 'END:VALARM');
     L.push('END:VEVENT');
   }
   L.push('END:VCALENDAR');
@@ -126,7 +142,8 @@ export function checkTotals(days, totals) {
     OFF: count((p) => p.includes('X')), 'บ': count((p) => p.includes('บ')), 'ด': count((p) => p.includes('ด')),
     'ช/บ': count((p) => p.join('/') === 'ช/บ'), 'ช/ด': count((p) => p.join('/') === 'ช/ด'),
   };
-  return Object.keys(mine).filter((k) => k in totals && totals[k] !== mine[k]).map((k) => ({ code: k, read: mine[k], printed: totals[k] }));
+  const same = (printed, read) => printed === read || (printed === 1 && read === 11); // ตัวอ่านยุบเลขซ้ำ 11 เหลือ 1
+  return Object.keys(mine).filter((k) => k in totals && !same(totals[k], mine[k])).map((k) => ({ code: k, read: mine[k], printed: totals[k] }));
 }
 
 const WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];

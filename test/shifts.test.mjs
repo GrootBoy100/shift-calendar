@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs'; import { VERSION } from '../config.js';
+import * as shifts from '../shifts.js'; import { toGoogle } from '../gcal.js';
 import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, title, googleLink } from '../shifts.js';
 const P = (t) => { const r = parseCode(t, DEFAULTS.codes); return r.parts.join('/') + (r.sure ? '' : '?'); };
 const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], { ...DEFAULTS, hideOff: false });
@@ -80,6 +81,12 @@ test('เทียบยอดท้ายแถว', () => {
   assert.deepEqual(checkTotals(days, { OFF: 2 }), [{ code: 'OFF', read: 1, printed: 2 }]);
   assert.deepEqual(checkTotals(days, {}), []);
 });
+test('ตัวอ่านยุบเลข 11 ในช่องสรุปเหลือ 1: ไม่เตือนผิด แต่ยังเตือนเมื่อต่างจริง', () => {
+  const days = Array.from({ length: 11 }, () => ({ parts: ['บ'] }));
+  assert.deepEqual(checkTotals(days, { 'บ': 1 }), []);
+  assert.equal(checkTotals(days.slice(1), { 'บ': 1 }).length, 1);
+  assert.equal(checkTotals(days, { 'บ': 2 }).length, 1);
+});
 test('เดาวันเริ่มจากหัวตาราง', () => {
   assert.equal(guessStart('16', 'จ', '2026-12-24'), '2026-11-16');
   assert.equal(guessStart('16', 'พ', '2026-12-24'), '2026-12-16');
@@ -88,4 +95,25 @@ test('เดาวันเริ่มจากหัวตาราง', () =>
 });
 test('เลขรุ่นต้องตรงกัน ไม่งั้นเครื่องผู้ใช้จะไม่อัปเดต', () => {
   assert.equal(readFileSync(new URL('../version.txt', import.meta.url), 'utf8').trim(), VERSION);
+});
+test('เตือนล่วงหน้าที่ตกช่วงดึก ย้ายไปสองทุ่มของคืนก่อน ส่วนเตือนใกล้เวลาเข้าเวรไม่ย้าย', () => {
+  const at = (code, alerts, codes = {}) => {
+    const S = { ...DEFAULTS, alerts, codes: { ...DEFAULTS.codes, ...codes } }, [e] = shifts.toEvents([{ date: '2026-12-27', parts: [code], note: '' }], S);
+    return shifts.alertsFor(e, S).map((m) => new Date(Date.parse(`${e.start}:00Z`) - m * 6e4).toISOString().slice(5, 16));
+  };
+  assert.deepEqual(at('บ', [720, 60]), ['12-26T20:00', '12-27T15:00']); // เดิมดังตีสี่
+  assert.deepEqual(at('ช', [720, 60]), ['12-26T20:00', '12-27T07:00']);
+  assert.deepEqual(at('ด', [1440, 720, 60]), ['12-26T20:00', '12-27T11:59', '12-27T22:59']);
+  assert.deepEqual(at('E', [180, 60], { E: { name: 'เช้ามืด', start: '05:00', end: '13:00' } }), ['12-27T02:00', '12-27T04:00']);
+  assert.deepEqual(at('N', [1440, 720], { N: { name: 'เที่ยงคืน', start: '00:00', end: '08:00' } }), ['12-25T20:00', '12-26T12:00']);
+  assert.deepEqual(at('บ', []), []);
+});
+test('เวลาเตือนในไฟล์ .ics กับใน Google ตรงกัน', () => {
+  const [e] = shifts.toEvents([{ date: '2026-12-27', parts: ['บ'], note: '' }], DEFAULTS);
+  const ics = shifts.toICS([e], DEFAULTS, new Date('2026-12-24T00:00:00Z'), 'd');
+  assert.deepEqual([...ics.matchAll(/TRIGGER:-PT(\d+)M/g)].map((m) => +m[1]), [1200, 60]);
+  assert.deepEqual(toGoogle(e, DEFAULTS).reminders.overrides.map((r) => r.minutes), [1200, 60]);
+});
+test('ตัวหนังสือบนป้ายเวรอ่านออกทุกสี', () => {
+  for (const [, name, hex] of shifts.COLORS) assert.ok(shifts.contrast(hex, shifts.inkOn(hex)) >= 4.5, name);
 });

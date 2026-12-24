@@ -1,5 +1,5 @@
 // ส่งเวรเข้า Google Calendar โดยตรงจากเบราว์เซอร์ ไม่มีเซิร์ฟเวอร์ของแอปคั่นกลาง
-import { title, describe, addDay, COLORS } from './shifts.js';
+import { title, describe, addDay, alertsFor, COLORS } from './shifts.js';
 // สิทธิ์แคบสุดที่พอใช้: เห็นและแก้ได้เฉพาะปฏิทินที่แอปนี้สร้างเอง
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -13,12 +13,13 @@ export function prepare(clientId) {
     document.head.append(s);
   }).then(() => {
     client = google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: SCOPE,
-      callback: (r) => r.access_token ? done.ok(r.access_token) : done.no(new Error(r.error)),
+      callback: (r) => r.access_token ? done.ok({ token: r.access_token, expiresIn: +r.expires_in }) : done.no(new Error(r.error)),
       error_callback: (e) => done.no(new Error(e.type)) });
   });
 }
 export const ready = () => !!client;
-export const signIn = () => new Promise((ok, no) => { done = { ok, no }; client.requestAccessToken(); });
+/** again = เคยอนุญาตแล้ว: ต่ออายุสิทธิ์โดยไม่ถามซ้ำ */
+export const signIn = (again) => new Promise((ok, no) => { done = { ok, no }; client.requestAccessToken(again ? { prompt: '' } : {}); });
 
 export function toGoogle(e, settings) {
   const at = (t) => ({ dateTime: `${t}:00`, timeZone: 'Asia/Bangkok' });
@@ -27,7 +28,7 @@ export function toGoogle(e, settings) {
     start: e.allDay ? { date: e.date } : at(e.start), end: e.allDay ? { date: addDay(e.date) } : at(e.end),
     colorId: COLORS.find((c) => c[2] === e.color)?.[0],
     transparency: e.allDay ? 'transparent' : 'opaque',
-    reminders: { useDefault: false, overrides: e.allDay ? [] : settings.alerts.slice(-5).map((minutes) => ({ method: 'popup', minutes })) }, // Google รับได้ 5 อัน
+    reminders: { useDefault: false, overrides: e.allDay ? [] : alertsFor(e, settings).slice(-5).map((minutes) => ({ method: 'popup', minutes })) }, // Google รับได้ 5 อัน
     extendedProperties: { private: { shiftDay: e.date } },
   };
 }

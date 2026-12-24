@@ -6,34 +6,42 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com/calendar/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>เวรของฉัน</title>
 <meta name="description" content="อ่านใบตารางเวรแล้วลงปฏิทินมือถือ พร้อมเตือนก่อนเข้าเวร">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg hidden aria-hidden="true"><defs>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8V7M16 2.8V7"/></symbol>
+  <symbol id="i-calcheck" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8V7M16 2.8V7M8.8 15.2l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 0-14.3-4.4L3.5 9.5"/><path d="M3.5 4.5v5h5"/><path d="M4 12.5a8 8 0 0 0 14.3 4.4l2.2-2.4"/><path d="M20.5 19.5v-5h-5"/></symbol>
+</defs></svg>
 <header>
-  <h1>เวรของฉัน</h1>
-  <button id="openSettings" class="quiet">ปรับแต่ง</button>
+  <h1 id="appName">เวรของฉัน</h1>
+  <button id="back" class="quiet" hidden><svg><use href="#i-left"/></svg><span id="backText"></span></button>
+  <button id="openSettings" class="quiet">ตั้งค่า</button>
 </header>
 <main>
+  <p id="error" role="alert" hidden></p>
+
   <section id="pick">
-    <p class="lead"><span>ใบเวรทั้งวอร์ด</span><span>เหลือแค่แถวของคุณ</span></p>
-    <table class="sample" aria-hidden="true">
-      <tr><th>จ</th><th>อ</th><th>พ</th><th>พฤ</th><th>ศ</th><th>ส</th><th>อา</th></tr>
-      <tr><td>บ</td><td>ช/ด</td><td>บ</td><td class="x">X</td><td>ช</td><td>ช/บ</td><td>ด</td></tr>
-      <tr class="me"><td>ช/ด</td><td>บ</td><td>ช</td><td>ช/บ</td><td class="x">X</td><td class="x">X</td><td>ด</td></tr>
-      <tr><td class="x">X</td><td>ช</td><td>ช/บ</td><td>ด</td><td>บ</td><td>ช/ด</td><td>บ</td></tr>
-    </table>
-    <label class="file camera">
-      <input type="file" id="camera" accept="image/*" capture="environment">
-      ถ่ายรูปใบเวร
-    </label>
-    <label class="file" id="drop">
-      <input type="file" id="file" accept="application/pdf,image/*">
-      เลือกใบเวร <span>PDF หรือรูปถ่าย</span>
-    </label>
-    <button id="resume" class="quiet" hidden></button>
-    <p class="fine camera">ถ่ายให้เห็นตารางเต็มใบ ถือกล้องตรง ๆ และอย่าให้มีเงาทับ</p>
-    <p class="fine">เลือกชื่อ ตรวจเวร แล้วลงปฏิทินมือถือพร้อมเตือนก่อนเข้าเวร ใบเวรอ่านในเครื่องนี้ ไม่ถูกส่งออกไปไหน</p>
+    <h2>เพิ่มใบเวร</h2>
+    <p><span>ถ่ายรูปหรือเลือกไฟล์</span> <span>แล้วเลือกชื่อของคุณ</span></p>
+    <div class="actions">
+      <p id="homeTip" class="fine" hidden><span>ก่อนเพิ่มใบเวร กดปุ่มแชร์ของ Safari</span> <span>เลือก "เพิ่มไปยังหน้าจอโฮม"</span> <span>แล้วเปิดแอปจากไอคอนนั้น</span> <span>ไม่อย่างนั้นเวรที่บันทึกไว้อาจหาย</span></p>
+      <p class="fine camera"><span>ถ่ายให้เห็นตารางเต็มใบ</span> <span>ถือกล้องตรง ๆ</span> <span>อย่าให้มีเงา</span></p>
+      <label class="file camera"><input type="file" id="camera" accept="image/*" capture="environment"><svg><use href="#i-camera"/></svg>ถ่ายรูปใบเวร</label>
+      <label class="file" id="drop"><input type="file" id="file" accept="application/pdf,image/*"><svg><use href="#i-file"/></svg><span>เลือกไฟล์ใบเวร <small>PDF หรือรูปภาพ</small></span></label>
+      <button id="resume" class="quiet" hidden>ตรวจใบเวรที่ค้างไว้</button>
+      <p class="fine mid">ใบเวรอ่านในเครื่องนี้ ไม่ส่งไปที่อื่น</p>
+    </div>
   </section>
 
   <section id="locate" hidden>
@@ -41,82 +49,139 @@
     <p id="finding" role="status" hidden></p>
     <div id="names" hidden></div>
     <div id="manual">
-    <div class="tools">
-      <button id="rotL" class="plain">หมุนซ้าย</button>
-      <button id="rotR" class="plain">หมุนขวา</button>
-      <button id="fit" class="plain">ดูทั้งใบ</button>
-      <button id="nextPage" class="plain" hidden>หน้าถัดไป</button>
+      <div class="tools">
+        <button id="rotL" class="plain">หมุนซ้าย</button>
+        <button id="rotR" class="plain">หมุนขวา</button>
+        <button id="fit" class="plain">ดูทั้งใบ</button>
+        <button id="nextPage" class="plain" hidden>หน้าถัดไป</button>
+      </div>
+      <div id="view"><canvas id="page"></canvas><canvas id="marks"></canvas></div>
     </div>
-    <div id="view"><canvas id="page"></canvas><canvas id="marks"></canvas></div>
-    <div id="chosen" hidden>
-      <p>แถบไฮไลต์ต้องเริ่มที่วันแรกและจบที่วันสุดท้าย</p>
-      <div class="fields">
-        <label>วันแรกในใบ <input type="date" id="start"></label>
+    <button id="toNames" class="quiet start" hidden>เลือกจากรายชื่อ</button>
+    <button id="toManual" class="quiet start" hidden>ไม่มีชื่อฉัน เลือกเองบนภาพ</button>
+    <div id="chosen" class="bar" hidden>
+      <div class="split"><strong id="dateNote"></strong><button id="editDates" class="link">แก้วันที่</button></div>
+      <div id="dates" class="fields" hidden>
+        <label>วันแรกในใบเวร <input type="date" id="start"></label>
         <label>จำนวนวัน <input type="number" id="count" min="1" max="62" inputmode="numeric"></label>
       </div>
-      <p id="dateNote" class="fine"></p>
       <button id="read" class="primary">อ่านเวร</button>
-    </div>
-    </div>
-    <div class="tools links">
-      <button id="toNames" class="quiet" hidden>เลือกจากรายชื่อ</button>
-      <button id="toManual" class="quiet" hidden>ไม่มีชื่อฉัน เลือกเองบนภาพ</button>
-      <button id="other" class="quiet">เปลี่ยนไฟล์</button>
     </div>
   </section>
 
   <section id="review" hidden>
-    <h2 id="left"></h2>
-    <p id="status" role="status"></p>
-    <div id="month"></div>
-    <ol id="days"></ol>
-    <div class="bar">
-      <div id="nextSteps" role="status" hidden>
-        <b>ได้ไฟล์ทั้งเดือนแล้ว ลง Google Calendar ต่อแบบนี้</b>
-        <ol>
-          <li><a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener noreferrer">เปิดหน้านำเข้าของ Google</a> (ต้องเปิดบนคอม)</li>
-          <li>เลือกไฟล์ <span id="fileName"></span> จากโฟลเดอร์ดาวน์โหลด</li>
-          <li>กด "นำเข้า" แล้วเวรจะขึ้นในมือถือเอง</li>
-        </ol>
-      </div>
-      <button id="google" class="primary" hidden>ส่งเข้า Google Calendar</button>
-      <button id="export" class="primary">เพิ่มลงปฏิทิน</button>
-      <button id="back" class="quiet">เปลี่ยนคน</button>
+    <div id="ask">
+      <h2 id="left" class="small"></h2>
+      <div id="steps" aria-hidden="true"></div>
+      <p id="askDate"></p>
+      <div id="askPic"><div id="askDays" aria-hidden="true"></div><canvas id="crop" width="1050" height="426" role="img"></canvas></div>
+      <p id="askText"></p>
+      <div id="askOpts" class="opts"></div>
+      <label class="select"><select id="askMore" aria-label="เวรอื่น"></select><svg><use href="#i-down"/></svg></label>
+    </div>
+    <div id="totals" hidden>
+      <h2 id="totalsTitle"></h2>
+      <p id="totalsText"></p>
+      <div id="draftMonth" class="month"></div>
+    </div>
+    <div class="bar row">
+      <button id="askBack" class="plain" aria-label="ย้อนกลับ"><svg><use href="#i-left"/></svg></button>
+      <button id="askNext" class="primary"></button>
     </div>
   </section>
-  <p id="error" role="alert" hidden></p>
+
+  <section id="home" hidden>
+    <p id="nextLabel" class="fine"></p>
+    <h2 id="nextName"><span></span></h2>
+    <p id="nextWhen"></p>
+    <div class="split monthNav"><h3 id="monthName" aria-live="polite"></h3><span><button id="prevMonth" class="icon" aria-label="เดือนก่อน"><svg><use href="#i-left"/></svg></button><button id="nextMonth" class="icon" aria-label="เดือนถัดไป"><svg><use href="#i-right"/></svg></button></span></div>
+    <div id="month" class="month"></div>
+    <div class="bar" id="homeBar">
+      <div id="progress" role="progressbar" aria-label="กำลังส่งเข้า Google Calendar" aria-valuemin="0" hidden><i></i></div>
+      <button id="link" class="primary" hidden><svg><use href="#i-cal"/></svg>เชื่อม Google Calendar</button>
+      <button id="export" class="primary"><svg><use href="#i-cal"/></svg>เพิ่มลงปฏิทินมือถือ</button>
+      <div id="strip" class="strip" role="status" hidden><svg><use id="stripIcon" href="#i-cal"/></svg><span><strong id="stripTitle"></strong><small id="stripText"></small></span><button id="stripGo" class="plain" hidden></button></div>
+      <p id="barNote" class="fine mid"></p>
+      <button id="add" class="quiet strong"><svg><use href="#i-plus"/></svg>เพิ่มใบเวรใหม่</button>
+    </div>
+  </section>
 </main>
+
+<dialog id="day" class="sheet">
+  <form method="dialog">
+    <p id="dayDate"></p>
+    <h2 id="dayName"></h2>
+    <p id="dayTime"></p>
+    <div id="dayOpts" class="opts three"></div>
+    <label class="select"><select id="dayMore" aria-label="เวรอื่น"></select><svg><use href="#i-down"/></svg></label>
+    <label class="field">รายละเอียด<textarea id="dayMemo" rows="1" maxlength="500" placeholder="เช่น แลกเวรกับเพื่อน"></textarea></label>
+    <div id="dayLinks"></div>
+    <button class="primary">เสร็จ</button>
+  </form>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog">
-    <header><h2>ปรับแต่ง</h2><button class="quiet">เสร็จ</button></header>
-    <h3>เวร</h3>
-    <div id="codes"></div>
-    <div class="fields"><label>รหัสใหม่ <input id="newCode" maxlength="8" placeholder="เช่น B"></label><button type="button" id="addCode" class="plain">เพิ่มรหัส</button></div>
+    <header><h2>ตั้งค่า</h2><button class="quiet strong">เสร็จ</button></header>
     <h3>เตือนก่อนเข้าเวร</h3>
     <div id="alerts" class="checks"></div>
-    <div class="checks one"><label><input type="checkbox" id="hideOff"> ไม่ต้องลงวันหยุดกับวันลาในปฏิทิน</label></div>
-    <h3>หน้าตาแอป</h3>
-    <div class="fields">
-      <label>ธีม <select id="theme"><option value="auto">ตามเครื่อง</option><option value="light">สว่าง</option><option value="dark">มืด</option></select></label>
-      <label>สีไฮไลต์ <input type="color" id="accent"></label>
-    </div>
-    <p class="fine">สีของเวรติดไปใน Google Calendar ด้วย ส่วนปฏิทิน iPhone เห็นเฉพาะชื่อกับอีโมจิ</p>
-    <h3>ทดสอบ</h3>
-    <p class="fine">เพิ่มรายการที่จะเริ่มในอีก 5 นาทีและเตือนก่อน 2 นาที เพื่อเช็กว่าเครื่องนี้แจ้งเตือนจริง</p>
-    <div class="fields"><button type="button" id="testAlert" class="plain">ทดสอบการเตือน</button><button type="button" id="reset" class="quiet">คืนค่าเริ่มต้น</button></div>
+    <p class="fine">เตือนล่วงหน้า 6 ชั่วโมงขึ้นไป ถ้าตรงกับช่วงดึก จะเตือนตอน 2 ทุ่มแทน</p>
+    <label id="linkRow" class="strip" hidden><svg><use href="#i-cal"/></svg><span><strong>เชื่อม Google Calendar</strong><small>เพิ่มหรือแก้เวรแล้วส่งให้เอง เชื่อมจากเครื่องเดียวเท่านั้น ไม่อย่างนั้นปฏิทินจะซ้ำ</small></span><input type="checkbox" role="switch" id="linkSwitch"></label>
+    <div class="split"><h3>ชนิดเวร</h3><button type="button" id="addCode" class="quiet"><svg><use href="#i-plus"/></svg>เพิ่มชนิดเวร</button></div>
+    <div id="codes"></div>
+    <details>
+      <summary>อื่น ๆ<svg><use href="#i-down"/></svg></summary>
+      <label class="check"><input type="checkbox" id="hideOff"> ไม่ใส่วันหยุดและวันลาในปฏิทิน</label>
+      <div class="fields">
+        <label>ธีม <select id="theme"><option value="auto">ตามเครื่อง</option><option value="light">สว่าง</option><option value="dark">มืด</option></select></label>
+        <label>สีไฮไลต์ <input type="color" id="accent"></label>
+      </div>
+      <button type="button" id="install" class="plain" hidden>ติดตั้งแอปไว้ที่หน้าจอหลัก</button>
+      <button type="button" id="toFile" class="plain">บันทึกเวรเป็นไฟล์ปฏิทิน</button>
+      <button type="button" id="testAlert" class="plain">ทดสอบการเตือน</button>
+      <p class="fine">ได้รายการทดสอบที่เริ่มในอีก 5 นาที เครื่องควรเตือนก่อนเริ่ม 2 นาที</p>
+      <button type="button" id="reset" class="quiet start">คืนการตั้งค่าเริ่มต้น</button>
+    </details>
   </form>
 </dialog>
+
+<dialog id="shift" class="sheet">
+  <form method="dialog">
+    <div class="shiftHead"><span id="shiftChip"></span><h2 id="shiftTitle" tabindex="-1" autofocus></h2></div>
+    <label class="field" id="shiftCodeRow">ตัวย่อในใบเวร<input id="shiftCode" maxlength="8" placeholder="เช่น B" autocomplete="off"></label>
+    <div class="pair"><label class="field">ชื่อเวร<input id="shiftName" maxlength="40" autocomplete="off"></label><label class="field narrow">อีโมจิ<input id="shiftEmoji" maxlength="8" autocomplete="off"></label></div>
+    <div class="pair" id="shiftTimes"><label class="field">เริ่ม<input type="time" id="shiftStart"></label><label class="field">เลิก<input type="time" id="shiftEnd"></label></div>
+    <p class="fine">สี: <span id="shiftColor"></span></p>
+    <div id="swatches"></div>
+    <label class="check"><input type="checkbox" id="shiftOff"> เป็นวันหยุดหรือวันลา</label>
+    <p id="shiftNote" class="warn" role="alert" hidden></p>
+    <button class="primary" id="shiftDone">เสร็จ</button>
+    <button type="button" id="shiftDelete" class="quiet">ลบชนิดเวรนี้</button>
+  </form>
+</dialog>
+
 <dialog id="ios" class="sheet">
   <h2>เพิ่มเวรลงปฏิทิน iPhone</h2>
-  <p id="iosWarn">หน้านี้ไม่ได้เปิดใน Safari ซึ่งอาจเพิ่มปฏิทินไม่ได้ ให้คัดลอกลิงก์เว็บไปเปิดใน Safari แล้วทำใหม่</p>
+  <p id="iosWarn" class="warn">หน้านี้ไม่ได้เปิดใน Safari อาจเพิ่มลงปฏิทินไม่ได้ ให้คัดลอกลิงก์ไปเปิดใน Safari แล้วทำใหม่</p>
   <a id="iosOpen" class="primary" hidden>เปิดในปฏิทิน</a>
-  <p class="fine">ถ้ามีปุ่ม "เพิ่มทั้งหมด" ให้กดได้เลย</p>
-  <p class="fine">ถ้าเห็นแค่ปุ่ม ✓ กับปุ่มแชร์ แปลว่าเป็นหน้าดูตัวอย่าง เวรยังไม่ถูกเพิ่ม ให้แตะปุ่มแชร์ ส่งไฟล์ไปที่คอม แล้วนำเข้าที่ calendar.google.com (การตั้งค่า &gt; นำเข้าและส่งออก)</p>
-  <p id="iosFail" hidden>เตรียมไฟล์ไม่สำเร็จ ใช้ปุ่มแชร์ไฟล์ด้านล่างแทน</p>
-  <button id="iosShare" class="plain">แชร์หรือบันทึกไฟล์แทน</button>
-  <p class="fine">อยากได้ใน Google Calendar โดยตรง ใช้ลิงก์ "เพิ่ม… ใน Google Calendar" ใต้แต่ละวัน</p>
+  <p class="fine">ถ้ามีปุ่ม "เพิ่มทั้งหมด" ให้กดปุ่มนั้น</p>
+  <p class="fine">ถ้าเห็นแค่ปุ่ม ✓ กับปุ่มแชร์ เวรยังไม่ถูกเพิ่ม ให้กดแชร์ ส่งไฟล์ไปที่คอม แล้วนำเข้าที่ calendar.google.com (การตั้งค่า &gt; นำเข้าและส่งออก)</p>
+  <p id="iosFail" class="warn" hidden>เตรียมไฟล์ไม่สำเร็จ ให้ใช้ปุ่มแชร์ด้านล่างแทน</p>
+  <button id="iosShare" class="plain">แชร์หรือบันทึกไฟล์</button>
   <button id="iosClose" class="quiet">ปิด</button>
+</dialog>
+
+<dialog id="saved" class="sheet">
+  <form method="dialog">
+    <h2>ได้ไฟล์แล้ว แต่เวรยังไม่อยู่ในปฏิทิน</h2>
+    <p>ไฟล์ <strong id="fileName"></strong> อยู่ในโฟลเดอร์ดาวน์โหลด ลองแตะเปิดในมือถือก่อน ถ้าเพิ่มลงปฏิทินไม่ได้ ให้ทำตามนี้</p>
+    <ol>
+      <li>ส่งไฟล์ไปที่คอม เช่น ทาง LINE หรืออีเมล</li>
+      <li>บนคอม เปิด <a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener noreferrer">หน้านำเข้าของ Google</a> ด้วยบัญชีเดียวกับในมือถือ</li>
+      <li>เลือกไฟล์แล้วกด "นำเข้า" เวรจะขึ้นในมือถือเอง</li>
+    </ol>
+    <button class="primary">ปิด</button>
+  </form>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>
