@@ -76,6 +76,7 @@ button { cursor: pointer; }
 .memo { display: block; width: 100%; margin-top: 4px; padding: 4px 0; border: 0; background: none; font-size: .92rem; resize: none; field-sizing: content; min-height: 34px; } .memo::placeholder { color: var(--dim); opacity: .85; } .memo:focus { outline: 0; box-shadow: 0 1px var(--ink); }
 .glink { display: block; width: fit-content; padding: 7px 0; font-size: .88rem; color: var(--pen); text-decoration: none; } .glink:hover { text-decoration: underline; text-underline-offset: 4px; }
 .bar { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); margin: 0 -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; } .bar .primary { flex: 1 1 60%; } .bar #google { flex-basis: 100%; }
+#nextSteps { flex-basis: 100%; padding-bottom: 12px; font-size: .92rem; } #nextSteps b { font-weight: 600; } #nextSteps ol { margin: 6px 0 0; padding-left: 1.4em; } #nextSteps a { color: var(--pen); }
 #error { color: var(--red); margin: 20px 0; }
 
 /* ปรับแต่ง */
@@ -83,6 +84,8 @@ dialog { border: 0; padding: 0 20px 36px; margin: 0 0 0 auto; width: min(460px, 
 dialog header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--paper); z-index: 1; padding: 8px 0; } dialog h2 { margin: 0; font-size: 1.2rem; } dialog header button { color: var(--ink); font-weight: 600; } dialog h3:first-of-type { margin-top: 14px; }
 .code { display: grid; grid-template-columns: 46px 1fr 46px 92px; gap: 2px 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--rule); } .code > b i { display: block; } .code input, .code select { min-width: 0; width: 100%; } .code > div { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: .87rem; color: var(--dim); } .code input[type=time] { width: auto; border: 0; font-size: .95rem; }
 input[type=checkbox] { width: 18px; height: 18px; min-height: 0 !important; margin: 0; accent-color: var(--ink); } .checks { display: grid; grid-template-columns: repeat(3, 1fr); } .checks.one { grid-template-columns: 1fr; } .checks label, .code label { display: flex; align-items: center; gap: 9px; min-height: 42px; }
+
+.sheet { margin: auto auto 0; width: min(560px, 100vw); height: fit-content; border-radius: 16px 16px 0 0; padding: 22px 20px calc(16px + env(safe-area-inset-bottom)); } .sheet > * { margin-bottom: 14px; } .sheet h2 { font-size: 1.2rem; } a.primary { text-decoration: none; } #iosWarn, #iosFail { color: var(--red); } .sheet .plain { width: 100%; }
 
 @media (min-width: 900px) {
   body:has(#review:not([hidden])) > header, main:has(#review:not([hidden])) { max-width: 1000px; }

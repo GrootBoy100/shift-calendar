@@ -2,7 +2,7 @@ import { darkMap, cellAt, rowCells, totalCells } from './grid.js';
 import { loadReader } from './ocr.js';
 import { findRoster } from './roster.js';
 import * as gcal from './gcal.js';
-import { GOOGLE_CLIENT_ID } from './config.js';
+import { GOOGLE_CLIENT_ID, VERSION } from './config.js';
 import { DEFAULTS, COLORS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday, title, googleLink } from './shifts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -279,7 +279,7 @@ function renderReview() {
   ].filter(Boolean).join('\n');
   const g = !!GOOGLE_CLIENT_ID && !left;
   if (GOOGLE_CLIENT_ID) gcal.prepare(GOOGLE_CLIENT_ID).catch(console.error);
-  $('google').hidden = !g;
+  $('google').hidden = !g; $('nextSteps').hidden = true;
   $('export').className = g ? 'quiet' : 'primary';
   $('export').textContent = left ? `ตรวจอีก ${left} วัน` : g ? 'ปฏิทิน iPhone (ไฟล์ .ics)' : 'เพิ่มลงปฏิทิน';
   keep();
@@ -313,18 +313,38 @@ function renderReview() {
 }
 
 // ---------- 5 ส่งออก ----------
+const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const notSafari = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
 function download(ics, name) {
+  if (ios) return openOnIphone(ics, name);
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-  // iPhone/iPad: เปิดไฟล์ตรง ๆ เพื่อให้ Safari แสดงหน้าเพิ่มลงปฏิทิน; เครื่องอื่นดาวน์โหลด
-  const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const a = el('a', { href: url }); if (!ios) a.download = name;
+  const a = el('a', { href: url, download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+/** iPhone: เตรียมไฟล์ไว้ที่ที่อยู่จริงผ่าน sw.js แล้วให้ผู้ใช้แตะลิงก์เอง มีปุ่มแชร์ไฟล์เป็นทางสำรอง */
+async function openOnIphone(ics, name) {
+  $('iosWarn').hidden = !notSafari; $('iosOpen').hidden = true; $('iosFail').hidden = true;
+  const file = new File([ics], 'shifts.ics', { type: 'text/calendar' });
+  $('iosShare').hidden = !navigator.canShare?.({ files: [file] });
+  $('iosShare').onclick = () => navigator.share({ files: [file], title: name }).catch(() => { /* ผู้ใช้ปิดหน้าต่างแชร์ */ });
+  $('ios').showModal();
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('sw timeout')), 6000))]);
+    const url = new URL(`cal/shifts-${Date.now()}.ics`, location.href);
+    await caches.delete('cal');
+    await (await caches.open('cal')).put(url.pathname, new Response(ics, { headers: { 'Content-Type': 'text/calendar; charset=utf-8' } }));
+    $('iosOpen').href = url.href; $('iosOpen').hidden = false;
+  } catch (e) { console.error(e); $('iosFail').hidden = false; }
+}
+$('iosClose').onclick = () => $('ios').close();
 $('export').onclick = () => {
   const i = days.findIndex((d) => !d.sure);
   if (i >= 0) return $('days').children[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
-  download(toICS(toEvents(days, S), S, new Date(), device), `เวร-${days[0].date}.ics`);
+  const name = `เวร-${days[0].date}.ics`;
+  download(toICS(toEvents(days, S), S, new Date(), device), name);
+  $('fileName').textContent = name; $('nextSteps').hidden = ios;
 };
 $('google').onclick = async () => {
   if (!gcal.ready()) return fail('ยังต่อ Google ไม่ได้ รอสักครู่แล้วกดอีกครั้ง หรือใช้ไฟล์ .ics');
@@ -402,3 +422,14 @@ $('count').onchange = extend;
 $('read').onclick = readAll;
 applyTheme();
 home();
+
+/** เบราว์เซอร์อาจจำไฟล์รุ่นเก่าไว้: ถ้าบนเว็บมีรุ่นใหม่ โหลดใหม่แล้วเปิดหน้าอีกครั้ง (เฉพาะตอนยังไม่เริ่มใช้) */
+async function update() {
+  const live = (await (await fetch('version.txt', { cache: 'no-store' })).text()).trim();
+  if (!/^\d+$/.test(live) || live === VERSION || sessionStorage.getItem('updated') === live) return;
+  await Promise.all(['./', 'app.js', 'shifts.js', 'config.js', 'gcal.js', 'grid.js', 'ocr.js', 'roster.js', 'style.css', 'version.txt'].map((f) => fetch(f, { cache: 'reload' })));
+  if ($('pick').hidden) return;
+  sessionStorage.setItem('updated', live); // กันวนซ้ำถ้าโหลดใหม่แล้วยังได้รุ่นเก่า
+  location.reload();
+}
+update().catch(() => { /* ออฟไลน์: ใช้รุ่นที่มี */ });

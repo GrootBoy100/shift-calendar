@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs'; import { VERSION } from '../config.js';
 import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, title, googleLink } from '../shifts.js';
 const P = (t) => { const r = parseCode(t, DEFAULTS.codes); return r.parts.join('/') + (r.sure ? '' : '?'); };
 const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], { ...DEFAULTS, hideOff: false });
@@ -84,4 +85,7 @@ test('เดาวันเริ่มจากหัวตาราง', () =>
   assert.equal(guessStart('16', 'พ', '2026-12-24'), '2026-12-16');
   assert.equal(guessStart('16', 'ฮ', '2026-12-24'), null);
   assert.equal(guessStart('', 'จ', '2026-12-24'), null);
+});
+test('เลขรุ่นต้องตรงกัน ไม่งั้นเครื่องผู้ใช้จะไม่อัปเดต', () => {
+  assert.equal(readFileSync(new URL('../version.txt', import.meta.url), 'utf8').trim(), VERSION);
 });

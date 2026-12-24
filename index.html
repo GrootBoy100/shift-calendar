@@ -71,6 +71,14 @@
     <div id="month"></div>
     <ol id="days"></ol>
     <div class="bar">
+      <div id="nextSteps" role="status" hidden>
+        <b>ได้ไฟล์ทั้งเดือนแล้ว ลง Google Calendar ต่อแบบนี้</b>
+        <ol>
+          <li><a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener noreferrer">เปิดหน้านำเข้าของ Google</a> (ต้องเปิดบนคอม)</li>
+          <li>เลือกไฟล์ <span id="fileName"></span> จากโฟลเดอร์ดาวน์โหลด</li>
+          <li>กด "นำเข้า" แล้วเวรจะขึ้นในมือถือเอง</li>
+        </ol>
+      </div>
       <button id="google" class="primary" hidden>ส่งเข้า Google Calendar</button>
       <button id="export" class="primary">เพิ่มลงปฏิทิน</button>
       <button id="back" class="quiet">เปลี่ยนคน</button>
@@ -98,6 +106,16 @@
     <p class="fine">เพิ่มรายการที่จะเริ่มในอีก 5 นาทีและเตือนก่อน 2 นาที เพื่อเช็กว่าเครื่องนี้แจ้งเตือนจริง</p>
     <div class="fields"><button type="button" id="testAlert" class="plain">ทดสอบการเตือน</button><button type="button" id="reset" class="quiet">คืนค่าเริ่มต้น</button></div>
   </form>
+</dialog>
+<dialog id="ios" class="sheet">
+  <h2>เพิ่มเวรลงปฏิทิน iPhone</h2>
+  <p id="iosWarn">หน้านี้ไม่ได้เปิดใน Safari ซึ่งอาจเพิ่มปฏิทินไม่ได้ ให้คัดลอกลิงก์เว็บไปเปิดใน Safari แล้วทำใหม่</p>
+  <a id="iosOpen" class="primary" hidden>เปิดในปฏิทิน</a>
+  <p class="fine">เมื่อรายการเวรขึ้น ให้กด "เพิ่มทั้งหมด" ถ้ามีบัญชี Google ในแอปปฏิทินของ iPhone เลือกปฏิทิน Google ได้</p>
+  <p id="iosFail" hidden>เตรียมไฟล์ไม่สำเร็จ ใช้ปุ่มแชร์ไฟล์ด้านล่างแทน</p>
+  <button id="iosShare" class="plain">แชร์หรือบันทึกไฟล์แทน</button>
+  <p class="fine">อยากได้ใน Google Calendar โดยตรง ใช้ลิงก์ "เพิ่ม… ใน Google Calendar" ใต้แต่ละวัน</p>
+  <button id="iosClose" class="quiet">ปิด</button>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>
