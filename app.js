@@ -3,7 +3,7 @@ import { loadReader } from './ocr.js';
 import { findRoster } from './roster.js';
 import * as gcal from './gcal.js';
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { DEFAULTS, COLORS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday } from './shifts.js';
+import { DEFAULTS, COLORS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday, title, googleLink } from './shifts.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -302,6 +302,12 @@ function renderReview() {
       oninput: () => { d.memo = memo.value.trim(); $('month').querySelectorAll('.day')[days.indexOf(d)].classList.toggle('memoed', !!d.memo); keep(); } });
     memo.setAttribute('aria-label', `รายละเอียดวันที่ ${thai(d.date)}`);
     right.append(memo);
+    // ยังไม่มี Client ID: ให้เพิ่มทีละวันผ่านลิงก์ของ Google ไปก่อน (สร้างลิงก์ตอนกด เพื่อให้ได้รายละเอียดล่าสุด)
+    if (!GOOGLE_CLIENT_ID && d.sure) for (const [i, e] of toEvents([d], S).entries()) {
+      const a = el('a', { className: 'glink', target: '_blank', rel: 'noopener noreferrer', href: googleLink(e), textContent: `เพิ่ม${title(e)} ใน Google Calendar` });
+      a.onclick = () => { a.href = googleLink(toEvents([d], S)[i]); };
+      right.append(a);
+    }
     return el('li', { className: d.sure ? '' : 'check' }, el('time', { dateTime: d.date }, `${+d.date.slice(8)}`, el('small', { textContent: `${weekday(d.date)} ${MONTHS[+d.date.slice(5, 7) - 1]}` })), el('div', { className: 'pic' }, d.thumb ??= thumb(d)), right);
   }));
 }

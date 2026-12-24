@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, title } from '../shifts.js';
+import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, title, googleLink } from '../shifts.js';
 const P = (t) => { const r = parseCode(t, DEFAULTS.codes); return r.parts.join('/') + (r.sure ? '' : '?'); };
 const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], { ...DEFAULTS, hideOff: false });
 
@@ -36,6 +36,11 @@ test('ชื่อรายการแบบเดียวกับปฏิ�
   assert.equal(title(ev('2026-11-16', ['บ'])[0]), 'เวรบ่าย 🍑');
   assert.equal(title(ev('2026-11-16', ['ช', 'บ'])[0]), 'เวรเช้า+บ่าย ⛅🍑');
   assert.equal(toEvents([{ date: '2026-11-16', parts: ['X'], note: '' }], DEFAULTS).length, 0);
+});
+test('ลิงก์ Google Calendar รายวัน', () => {
+  const q = new URL(googleLink(ev('2026-12-31', ['ด'])[0])).searchParams;
+  assert.deepEqual([q.get('text'), q.get('dates'), q.get('ctz')], ['เวรดึก 🌙', '20261231T235900/20270101T080000', 'Asia/Bangkok']);
+  assert.equal(new URL(googleLink(ev('2026-12-31', ['X'])[0])).searchParams.get('dates'), '20261231/20270101');
 });
 test('รอบเดือนและข้ามปี', () => {
   assert.equal(periodLength('2026-11-16'), 30); assert.equal(periodLength('2026-12-16'), 31);

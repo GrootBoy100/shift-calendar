@@ -96,6 +96,13 @@ export const title = (e) => `${e.names.map((n, i) => i ? n.replace(/^เวร(?
 
 export const describe = (e) => `${e.memo ? `${e.memo}\n\n` : ''}รหัสในใบเวร ${e.codes.join('/')}${e.note ? ` (${e.note})` : ''}`;
 
+/** ลิงก์เปิดหน้าเพิ่มรายการของ Google Calendar ทีละรายการ (ลิงก์ส่งสีกับการเตือนไปด้วยไม่ได้) */
+export function googleLink(e) {
+  const d = (t) => t.replace(/[-:]/g, '');
+  const range = e.allDay ? `${d(e.date)}/${d(addDay(e.date))}` : `${d(e.start)}00/${d(e.end)}00`;
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title(e), dates: range, ctz: 'Asia/Bangkok', details: describe(e) })}`;
+}
+
 export function toICS(events, settings, now, device) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shift Calendar//TH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:เวร'];
   const seen = {};

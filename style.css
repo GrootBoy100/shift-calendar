@@ -74,6 +74,7 @@ button { cursor: pointer; }
 #days select { width: 100%; background: var(--paper); border: 0; padding: 2px 0; min-height: 36px; font-weight: 600; } .check select { box-shadow: 0 1.5px var(--pen); }
 .when { display: block; color: var(--dim); font-size: .84rem; } .ok { background: none; color: var(--pen); border: 1px solid currentColor; border-radius: 8px; padding: 5px 14px; min-height: 40px; margin-top: 8px; font-weight: 600; }
 .memo { display: block; width: 100%; margin-top: 4px; padding: 4px 0; border: 0; background: none; font-size: .92rem; resize: none; field-sizing: content; min-height: 34px; } .memo::placeholder { color: var(--dim); opacity: .85; } .memo:focus { outline: 0; box-shadow: 0 1px var(--ink); }
+.glink { display: block; width: fit-content; padding: 7px 0; font-size: .88rem; color: var(--pen); text-decoration: none; } .glink:hover { text-decoration: underline; text-underline-offset: 4px; }
 .bar { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); margin: 0 -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; } .bar .primary { flex: 1 1 60%; } .bar #google { flex-basis: 100%; }
 #error { color: var(--red); margin: 20px 0; }
 
