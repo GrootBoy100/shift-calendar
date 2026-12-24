@@ -100,7 +100,7 @@ async function detect() {
   const me = ++job;
   $('manual').hidden = true; $('names').hidden = true; $('toNames').hidden = $('toManual').hidden = true;
   $('finding').hidden = false; $('hint').textContent = 'กำลังหารายชื่อในใบเวร';
-  $('finding').textContent = readers ? 'ใช้เวลาไม่กี่วินาที' : 'ครั้งแรกโหลดตัวอ่านราว 20 MB';
+  $('finding').textContent = readers ? 'ใช้เวลาไม่กี่วินาที' : 'ครั้งแรกโหลดตัวอ่านราว 10 MB';
   const pause = () => new Promise((f) => setTimeout(f, 20));
   let found = null;
   try {
