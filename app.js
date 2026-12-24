@@ -3,7 +3,7 @@ import { loadReader } from './ocr.js';
 import { findRoster } from './roster.js';
 import * as gcal from './gcal.js';
 import { GOOGLE_CLIENT_ID } from './config.js';
-import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday } from './shifts.js';
+import { DEFAULTS, COLORS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday } from './shifts.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -14,10 +14,10 @@ const LONG = 3000; // ด้านยาวของภาพที่ใช้�
 
 // ---------- การตั้งค่า (เก็บในเครื่องเท่านั้น) ----------
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* โหมดส่วนตัว: ใช้ได้แต่ไม่จำ */ } } };
-let S = { ...structuredClone(DEFAULTS), ...store.get('settings2') };
+let S = { ...structuredClone(DEFAULTS), ...store.get('settings3') };
 const device = store.get('device') ?? Math.random().toString(36).slice(2, 10);
 store.set('device', device);
-function save() { store.set('settings2', S); applyTheme(); if (days.length) renderReview(); }
+function save() { store.set('settings3', S); applyTheme(); if (days.length) renderReview(); }
 function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = S.theme;
@@ -344,7 +344,7 @@ $('testAlert').onclick = () => {
 const ALERTS = [[1440, '1 วัน'], [720, '12 ชม.'], [180, '3 ชม.'], [120, '2 ชม.'], [60, '1 ชม.'], [30, '30 นาที']];
 function renderSettings() {
   $('codes').replaceChildren(...Object.entries(S.codes).map(([k, c]) => {
-    const bind = (type, key, aria) => { const i = el('input', { type, value: c[key] ?? '', onchange: () => { if (type === 'time' && !i.value) i.value = c[key]; c[key] = i.value; save(); if (type === 'color') renderSettings(); } }); i.setAttribute('aria-label', `${aria}ของรหัส ${k}`); return i; };
+    const bind = (type, key, aria) => { const i = el('input', { type, value: c[key] ?? '', onchange: () => { if (type === 'time' && !i.value) i.value = c[key]; c[key] = i.value; save(); } }); i.setAttribute('aria-label', `${aria}ของรหัส ${k}`); return i; };
     const off = el('input', { type: 'checkbox', checked: !!c.off, onchange: () => { c.off = off.checked; c.start ||= '08:00'; c.end ||= '16:00'; save(); renderSettings(); } });
     const row = el('div', {});
     if (!c.off) row.append(bind('time', 'start', 'เวลาเริ่ม'), 'ถึง', bind('time', 'end', 'เวลาเลิก'));
@@ -352,7 +352,9 @@ function renderSettings() {
     if (!Object.hasOwn(DEFAULTS.codes, k)) row.append(el('button', { type: 'button', className: 'quiet', textContent: 'ลบ', onclick: () => { delete S.codes[k]; save(); renderSettings(); } }));
     const tile = el('b'), emoji = bind('text', 'emoji', 'อีโมจิ'); emoji.placeholder = 'อีโมจิ';
     paint(tile, [k]);
-    return el('div', { className: 'code' }, tile, bind('text', 'name', 'ชื่อ'), emoji, bind('color', 'color', 'สี'), row);
+    const color = el('select', { onchange: () => { c.color = color.value; save(); paint(tile, [k]); } }, ...COLORS.map(([, name, hex]) => el('option', { value: hex, textContent: name, selected: hex === c.color })));
+    color.setAttribute('aria-label', `สีของรหัส ${k}`);
+    return el('div', { className: 'code' }, tile, bind('text', 'name', 'ชื่อ'), emoji, color, row);
   }));
   $('alerts').replaceChildren(...ALERTS.map(([min, t]) => el('label', {}, el('input', { type: 'checkbox', checked: S.alerts.includes(min), onchange: (e) => { S.alerts = ALERTS.map((a) => a[0]).filter((m) => m === min ? e.target.checked : S.alerts.includes(m)); save(); } }), t)));
   $('hideOff').checked = S.hideOff; $('theme').value = S.theme; $('accent').value = S.accent;
@@ -364,7 +366,7 @@ $('accent').oninput = (e) => { S.accent = e.target.value; save(); };
 $('addCode').onclick = () => {
   const k = $('newCode').value.replace(/[\s/]/g, '');
   if (!k || Object.hasOwn(S.codes, k)) return $('newCode').focus();
-  S.codes[k] = { name: k, emoji: '', color: '#d3c4e8', start: '08:00', end: '16:00' };
+  S.codes[k] = { name: k, emoji: '', color: '#7986cb', start: '08:00', end: '16:00' };
   $('newCode').value = ''; save(); renderSettings();
 };
 $('reset').onclick = () => { if (confirm('คืนชื่อ สี เวลา และการเตือนเป็นค่าเริ่มต้น?')) { S = structuredClone(DEFAULTS); save(); renderSettings(); } };

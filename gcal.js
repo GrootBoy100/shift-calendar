@@ -1,5 +1,5 @@
 // ส่งเวรเข้า Google Calendar โดยตรงจากเบราว์เซอร์ ไม่มีเซิร์ฟเวอร์ของแอปคั่นกลาง
-import { title, describe, addDay } from './shifts.js';
+import { title, describe, addDay, COLORS } from './shifts.js';
 // สิทธิ์แคบสุดที่พอใช้: เห็นและแก้ได้เฉพาะปฏิทินที่แอปนี้สร้างเอง
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -25,6 +25,7 @@ export function toGoogle(e, settings) {
   return {
     summary: title(e), description: describe(e),
     start: e.allDay ? { date: e.date } : at(e.start), end: e.allDay ? { date: addDay(e.date) } : at(e.end),
+    colorId: COLORS.find((c) => c[2] === e.color)?.[0],
     transparency: e.allDay ? 'transparent' : 'opaque',
     reminders: { useDefault: false, overrides: e.allDay ? [] : settings.alerts.slice(-5).map((minutes) => ({ method: 'popup', minutes })) }, // Google รับได้ 5 อัน
     extendedProperties: { private: { shiftDay: e.date } },

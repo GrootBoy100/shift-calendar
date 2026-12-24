@@ -1,16 +1,22 @@
 // รหัสเวร -> เหตุการณ์ -> ไฟล์ .ics (ไม่แตะ DOM จึงทดสอบใน Node ได้)
 
+// 11 สีของรายการใน Google Calendar: [colorId, ชื่อ, สี] ใช้ชุดเดียวกันทั้งในแอปและในปฏิทิน
+export const COLORS = [
+  ['5', 'เหลือง', '#f6bf26'], ['6', 'ส้ม', '#f4511e'], ['11', 'แดง', '#d50000'], ['4', 'ชมพู', '#e67c73'], ['3', 'ม่วง', '#8e24aa'], ['1', 'ม่วงอ่อน', '#7986cb'],
+  ['9', 'น้ำเงิน', '#3f51b5'], ['7', 'ฟ้า', '#039be5'], ['2', 'เขียวอ่อน', '#33b679'], ['10', 'เขียวเข้ม', '#0b8043'], ['8', 'เทาเข้ม', '#616161'],
+];
+
 export const DEFAULTS = {
   codes: {
-    'ช': { name: 'เช้า', emoji: '', color: '#ffe89a', start: '08:00', end: '16:00' },
-    'บ': { name: 'บ่าย', emoji: '', color: '#f0a05c', start: '16:00', end: '00:00' },
-    'ด': { name: 'ดึก', emoji: '', color: '#262d52', start: '23:59', end: '08:00' },
-    'อบรม': { name: 'อบรม', emoji: '', color: '#bfe0d6', start: '08:00', end: '16:00' },
-    'X': { name: 'หยุด', emoji: '', color: '#b23a32', off: true },
-    'VAC': { name: 'ลาพักร้อน', emoji: '', color: '#2f6fa8', off: true },
+    'ช': { name: 'เวรเช้า', emoji: '⛅', color: '#f6bf26', start: '08:00', end: '16:00' },
+    'บ': { name: 'เวรบ่าย', emoji: '🍑', color: '#f4511e', start: '16:00', end: '00:00' },
+    'ด': { name: 'เวรดึก', emoji: '🌙', color: '#616161', start: '23:59', end: '08:00' },
+    'อบรม': { name: 'อบรม', emoji: '📚', color: '#0b8043', start: '08:00', end: '16:00' },
+    'X': { name: 'หยุด', emoji: '', color: '#d50000', off: true },
+    'VAC': { name: 'ลาพักร้อน', emoji: '', color: '#039be5', off: true },
   },
   alerts: [720, 60], // นาทีก่อนเริ่มเวร
-  hideOff: false,
+  hideOff: true,
   theme: 'auto',
   accent: '#ffe14d', // สีปากกาไฮไลต์
 };
@@ -62,7 +68,7 @@ export function toEvents(days, settings) {
     for (const p of parts) {
       const c = settings.codes[p];
       if (!c) throw new Error(`ยังไม่ได้ตั้งเวลาให้รหัส "${p}" (${date})`);
-      const label = { names: [c.name], emojis: [c.emoji || ''], codes: [p] };
+      const label = { names: [c.name], emojis: [c.emoji || ''], codes: [p], color: c.color };
       if (c.off) { if (!settings.hideOff || memo) out.push({ date, allDay: true, note, memo, ...label }); prev = null; continue; }
       const start = `${date}T${c.start}`, end = `${c.end <= c.start ? addDay(date) : date}T${c.end}`;
       if (prev && prev.end === start) { // เวรต่อเนื่อง เช่น ช/บ รวมเป็นรายการเดียว
@@ -85,7 +91,8 @@ function fold(line) {
   return out;
 }
 const utc = (local) => new Date(local + ':00+07:00').toISOString().replace(/[-:]|\.\d+/g, ''); // เวลาไทยไม่มี DST
-export const title = (e) => `${e.emojis.join('')} ${e.names.join('+')}`.trim();
+/** "เวรเช้า ⛅" หรือ "เวรเช้า+บ่าย ⛅🍑" */
+export const title = (e) => `${e.names.map((n, i) => i ? n.replace(/^เวร(?=.)/, '') : n).join('+')} ${e.emojis.join('')}`.trim();
 
 export const describe = (e) => `${e.memo ? `${e.memo}\n\n` : ''}รหัสในใบเวร ${e.codes.join('/')}${e.note ? ` (${e.note})` : ''}`;
 

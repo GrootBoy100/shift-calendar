@@ -21,6 +21,7 @@ const run = (s, events, calendarId, extra) => sync({ token: 'T', calendarId, eve
 test('แปลงเวรดึกและรายละเอียด', () => {
   const g = toGoogle(ev([['2026-11-17', ['ด'], 'แลกกับพี่เอ']])[0], DEFAULTS);
   assert.deepEqual([g.start.dateTime, g.end.dateTime, g.start.timeZone], ['2026-11-17T23:59:00', '2026-11-18T08:00:00', 'Asia/Bangkok']);
+  assert.deepEqual([g.summary, g.colorId], ['เวรดึก 🌙', '8']);
   assert.match(g.description, /^แลกกับพี่เอ/);
   assert.deepEqual(g.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 720 }, { method: 'popup', minutes: 60 }] });
   assert.ok(toGoogle(ev([['2026-11-17', ['ด']]])[0], { alerts: [1440, 720, 180, 120, 60, 30] }).reminders.overrides.length <= 5);
@@ -30,7 +31,7 @@ test('ส่งซ้ำต้องแทนที่ ไม่ซ้อน แ
   const c = s.cals.get(id); assert.equal(c.size, 3);
   c.set('mine', { id: 'mine', summary: 'หมอฟัน' }); c.set('prev', { id: 'prev', extendedProperties: { private: { shiftDay: '2026-11-15' } } });
   assert.equal(await run(s, ev([['2026-11-16', ['ช']]]), id), id);
-  assert.deepEqual([...c.values()].map((e) => e.summary ?? e.id).sort(), ['prev', 'หมอฟัน', 'เช้า'].sort());
+  assert.deepEqual([...c.values()].map((e) => e.summary ?? e.id).sort(), ['prev', 'หมอฟัน', 'เวรเช้า ⛅'].sort());
 });
 test('ปฏิทินถูกลบไปแล้วให้สร้างใหม่', async () => {
   const s = server(); const id = await run(s, ev([['2026-11-16', ['ช']]]), 'gone');

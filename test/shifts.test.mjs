@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart } from '../shifts.js';
+import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, title } from '../shifts.js';
 const P = (t) => { const r = parseCode(t, DEFAULTS.codes); return r.parts.join('/') + (r.sure ? '' : '?'); };
-const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], DEFAULTS);
+const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], { ...DEFAULTS, hideOff: false });
 
 test('อ่านรหัสปกติ', () => {
   for (const [t, want] of [['ช', 'ช'], ['บ', 'บ'], ['ด', 'ด'], ['ช/บ', 'ช/บ'], ['ช/ด', 'ช/ด'], ['ชF/บ', 'ช/บ'], ['ชS', 'ช'], ['X', 'X'], ['K', 'X'], ['XR', 'X'], ['VAC', 'VAC'], ['NAC', 'VAC'], ['อบรม', 'อบรม'], ['อบรม/ด', 'อบรม/ด'], ['ข/ด', 'ช/ด']])
@@ -31,6 +31,11 @@ test('ดึกเริ่ม 23:59 ของวันที่ในใบ จ
 test('เวรควบ', () => {
   assert.deepEqual(ev('2026-11-16', ['ช', 'ด']).map((e) => [e.start, e.end]), [['2026-11-16T08:00', '2026-11-16T16:00'], ['2026-11-16T23:59', '2026-11-17T08:00']]);
   assert.deepEqual(ev('2026-11-16', ['ช', 'บ']).map((e) => [e.start, e.end]), [['2026-11-16T08:00', '2026-11-17T00:00']]);
+});
+test('ชื่อรายการแบบเดียวกับปฏิทินเดิมของผู้ใช้', () => {
+  assert.equal(title(ev('2026-11-16', ['บ'])[0]), 'เวรบ่าย 🍑');
+  assert.equal(title(ev('2026-11-16', ['ช', 'บ'])[0]), 'เวรเช้า+บ่าย ⛅🍑');
+  assert.equal(toEvents([{ date: '2026-11-16', parts: ['X'], note: '' }], DEFAULTS).length, 0);
 });
 test('รอบเดือนและข้ามปี', () => {
   assert.equal(periodLength('2026-11-16'), 30); assert.equal(periodLength('2026-12-16'), 31);
