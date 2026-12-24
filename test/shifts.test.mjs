@@ -4,7 +4,7 @@ const P = (t) => { const r = parseCode(t, DEFAULTS.codes); return r.parts.join('
 const ev = (date, parts, note = '') => toEvents([{ date, parts, note }], { ...DEFAULTS, hideOff: false });
 
 test('อ่านรหัสปกติ', () => {
-  for (const [t, want] of [['ช', 'ช'], ['บ', 'บ'], ['ด', 'ด'], ['ช/บ', 'ช/บ'], ['ช/ด', 'ช/ด'], ['ชF/บ', 'ช/บ'], ['ชS', 'ช'], ['X', 'X'], ['K', 'X'], ['XR', 'X'], ['VAC', 'VAC'], ['NAC', 'VAC'], ['อบรม', 'อบรม'], ['อบรม/ด', 'อบรม/ด'], ['ข/ด', 'ช/ด']])
+  for (const [t, want] of [['ช', 'ช'], ['บ', 'บ'], ['ด', 'ด'], ['ช/บ', 'ช/บ'], ['ช/ด', 'ช/ด'], ['ชF/บ', 'ช/บ'], ['ชS', 'ช'], ['X', 'X'], ['K', 'X'], ['XR', 'X'], ['VAC', 'VAC'], ['NAC', 'VAC'], ['อบรม', 'อบรม'], ['อบรม/ด', 'อบรม/ด'], ['ข/ด', 'ช/ด'], ['ซ', 'ช']])
     assert.equal(P(t), want, t);
   assert.equal(parseCode('ชF/บ', DEFAULTS.codes).note, 'F');
 });

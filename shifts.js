@@ -26,7 +26,7 @@ export function parseCode(text, codes) {
   const raw = text.replace(/\s/g, '');
   if (Object.hasOwn(codes, raw)) return { parts: [raw], note: '', sure: true };
   // ตัวที่ OCR สับสนเป็นประจำในช่องแคบ: X ที่มี R เล็กติดกันอ่านเป็น K
-  let t = raw.replace(/(.)R$/i, '$1').replace(/^ข/, 'ช').replace(/^NAC/, 'VAC').replace(/ตั|ต5/g, 'ด').replace(/8$/, 'B');
+  let t = raw.replace(/(.)R$/i, '$1').replace(/^[ขซ]/, 'ช').replace(/^NAC/, 'VAC').replace(/ตั|ต5/g, 'ด').replace(/8$/, 'B');
   if (/^[XxK×]$/.test(t)) return { parts: ['X'], note: '', sure: true };
   if (/^[%ฬฟฮ]$/.test(t)) return { parts: ['X'], note: '', sure: false };
   if (raw === 'ข') return { parts: ['ช'], note: '', sure: false }; // อาจเป็น ช/บ ที่วงกลมบังตัวหลัง
