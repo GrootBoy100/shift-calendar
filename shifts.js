@@ -2,17 +2,17 @@
 
 export const DEFAULTS = {
   codes: {
-    'ช': { name: 'เช้า', emoji: '☀️', color: '#e0a100', start: '08:00', end: '16:00' },
-    'บ': { name: 'บ่าย', emoji: '🌇', color: '#d9622b', start: '16:00', end: '00:00' },
-    'ด': { name: 'ดึก', emoji: '🌙', color: '#4a55b8', start: '23:59', end: '08:00' },
-    'อบรม': { name: 'อบรม', emoji: '📚', color: '#2f8f83', start: '08:00', end: '16:00' },
-    'X': { name: 'หยุด', emoji: '🌿', color: '#6f8f5a', off: true },
-    'VAC': { name: 'ลาพักร้อน', emoji: '🏖️', color: '#3d8fc4', off: true },
+    'ช': { name: 'เช้า', emoji: '', color: '#ffe89a', start: '08:00', end: '16:00' },
+    'บ': { name: 'บ่าย', emoji: '', color: '#f0a05c', start: '16:00', end: '00:00' },
+    'ด': { name: 'ดึก', emoji: '', color: '#262d52', start: '23:59', end: '08:00' },
+    'อบรม': { name: 'อบรม', emoji: '', color: '#bfe0d6', start: '08:00', end: '16:00' },
+    'X': { name: 'หยุด', emoji: '', color: '#b23a32', off: true },
+    'VAC': { name: 'ลาพักร้อน', emoji: '', color: '#2f6fa8', off: true },
   },
   alerts: [720, 60], // นาทีก่อนเริ่มเวร
   hideOff: false,
   theme: 'auto',
-  accent: '#1f6f63',
+  accent: '#ffe14d', // สีปากกาไฮไลต์
 };
 
 /** ข้อความจาก OCR -> {parts, note, sure}; sure=false แปลว่าต้องให้คนตรวจ */
@@ -45,7 +45,7 @@ export function combine(texts, codes) {
 
 const DAY = 864e5;
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
-const addDay = (d, n = 1) => iso(Date.parse(d) + n * DAY);
+export const addDay = (d, n = 1) => iso(Date.parse(d) + n * DAY);
 export const dates = (start, n) => Array.from({ length: n }, (_, i) => addDay(start, i));
 /** จำนวนวันตั้งแต่วันเริ่มถึงก่อนวันเดียวกันของเดือนถัดไป */
 export function periodLength(start) {
@@ -54,20 +54,20 @@ export function periodLength(start) {
   return Math.round((Date.UTC(y, m, Math.min(d, last)) - Date.UTC(y, m - 1, d)) / DAY);
 }
 
-/** days = [{date, parts, note}] */
+/** days = [{date, parts, note, memo}]; memo = รายละเอียดที่ผู้ใช้พิมพ์เอง */
 export function toEvents(days, settings) {
   const out = [];
-  for (const { date, parts, note } of days) {
+  for (const { date, parts, note, memo } of days) {
     let prev = null;
     for (const p of parts) {
       const c = settings.codes[p];
       if (!c) throw new Error(`ยังไม่ได้ตั้งเวลาให้รหัส "${p}" (${date})`);
       const label = { names: [c.name], emojis: [c.emoji || ''], codes: [p] };
-      if (c.off) { if (!settings.hideOff) out.push({ date, allDay: true, note, ...label }); prev = null; continue; }
+      if (c.off) { if (!settings.hideOff || memo) out.push({ date, allDay: true, note, memo, ...label }); prev = null; continue; }
       const start = `${date}T${c.start}`, end = `${c.end <= c.start ? addDay(date) : date}T${c.end}`;
       if (prev && prev.end === start) { // เวรต่อเนื่อง เช่น ช/บ รวมเป็นรายการเดียว
         prev.end = end; prev.names.push(c.name); prev.emojis.push(c.emoji || ''); prev.codes.push(p);
-      } else out.push(prev = { date, start, end, note, ...label });
+      } else out.push(prev = { date, start, end, note, memo, ...label });
     }
   }
   return out;
@@ -87,6 +87,8 @@ function fold(line) {
 const utc = (local) => new Date(local + ':00+07:00').toISOString().replace(/[-:]|\.\d+/g, ''); // เวลาไทยไม่มี DST
 export const title = (e) => `${e.emojis.join('')} ${e.names.join('+')}`.trim();
 
+export const describe = (e) => `${e.memo ? `${e.memo}\n\n` : ''}รหัสในใบเวร ${e.codes.join('/')}${e.note ? ` (${e.note})` : ''}`;
+
 export function toICS(events, settings, now, device) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shift Calendar//TH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:เวร'];
   const seen = {};
@@ -95,7 +97,7 @@ export function toICS(events, settings, now, device) {
     L.push('BEGIN:VEVENT', `UID:${e.date}-${i}-${device}@shift-calendar`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`);
     if (e.allDay) L.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${addDay(e.date).replace(/-/g, '')}`, 'TRANSP:TRANSPARENT');
     else L.push(`DTSTART:${utc(e.start)}`, `DTEND:${utc(e.end)}`);
-    L.push(`SUMMARY:${esc(title(e))}`, `DESCRIPTION:${esc(`รหัสในใบเวร ${e.codes.join('/')}${e.note ? ` (${e.note})` : ''}`)}`);
+    L.push(`SUMMARY:${esc(title(e))}`, `DESCRIPTION:${esc(describe(e))}`);
     if (!e.allDay) for (const min of settings.alerts) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title(e))}`, `TRIGGER:-PT${min}M`, 'END:VALARM');
     L.push('END:VEVENT');
   }
@@ -105,7 +107,7 @@ export function toICS(events, settings, now, device) {
 
 /** เทียบเวรที่อ่านได้กับยอดท้ายแถวในใบ; totals = {OFF: 7, 'บ': 10, ...} คืนเฉพาะที่ไม่ตรง */
 export function checkTotals(days, totals) {
-  const count = (f) => days.filter((d) => f(d.parts)).length;
+  const count = (f) => days.filter((d) => f(d.parts.map((p) => p === 'อบรม' && d.parts.length > 1 ? 'ช' : p))).length; // ใบเวรนับ อบรม/ด เป็น ช/ด
   const mine = {
     OFF: count((p) => p.includes('X')), 'บ': count((p) => p.includes('บ')), 'ด': count((p) => p.includes('ด')),
     'ช/บ': count((p) => p.join('/') === 'ช/บ'), 'ช/ด': count((p) => p.join('/') === 'ช/ด'),

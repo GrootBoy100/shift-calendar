@@ -53,6 +53,13 @@ test('.ics: ชื่อที่มี , ; \\ ขึ้นบรรทัด �
   assert.match(un, /SUMMARY:.*เช้า\\, ตึก\\;3\\\\\\nห้อง/); assert.doesNotMatch(un, /\uFFFD/);
   assert.equal(un.split('\r\n').filter((l) => l.startsWith('SUMMARY')).length, 1);
 });
+test('รายละเอียดรายวันติดไปในปฏิทิน แม้เป็นวันหยุดที่ตั้งให้ซ่อน', () => {
+  const days = [{ date: '2026-11-16', parts: ['ช'], note: '', memo: 'ประชุม 13-15 น.\nห้อง 2' }, { date: '2026-11-17', parts: ['X'], note: '', memo: 'หมอฟัน' }, { date: '2026-11-18', parts: ['X'], note: '' }];
+  const e = toEvents(days, { ...DEFAULTS, hideOff: true });
+  assert.equal(e.length, 2);
+  const ics = toICS(e, DEFAULTS, new Date(), 'd').replace(/\r\n /g, '');
+  assert.match(ics, /DESCRIPTION:ประชุม 13-15 น\.\\nห้อง 2\\n\\nรหัสในใบเวร ช\r\n/); assert.match(ics, /DESCRIPTION:หมอฟัน/);
+});
 test('วันที่ไม่มีคำตอบต้องไม่หายไปเงียบ ๆ', () => {
   assert.throws(() => ev('2026-11-16', ['ฮฮ']), /ฮฮ/);
 });

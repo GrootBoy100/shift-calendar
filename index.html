@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com/calendar/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>เวรของฉัน</title>
+<meta name="description" content="อ่านใบตารางเวรแล้วลงปฏิทินมือถือ พร้อมเตือนก่อนเข้าเวร">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,27 +16,35 @@
 </header>
 <main>
   <section id="pick">
-    <p class="lead">เปลี่ยนใบตารางเวรเป็นปฏิทินในมือถือ พร้อมเตือนก่อนเข้าเวร</p>
-    <label class="drop" id="drop">
+    <p class="lead"><span>ใบเวรทั้งวอร์ด</span><span>เหลือแค่แถวของคุณ</span></p>
+    <table class="sample" aria-hidden="true">
+      <tr><th>จ</th><th>อ</th><th>พ</th><th>พฤ</th><th>ศ</th><th>ส</th><th>อา</th></tr>
+      <tr><td>บ</td><td>ช/ด</td><td>บ</td><td class="x">X</td><td>ช</td><td>ช/บ</td><td>ด</td></tr>
+      <tr class="me"><td>ช/ด</td><td>บ</td><td>ช</td><td>ช/บ</td><td class="x">X</td><td class="x">X</td><td>ด</td></tr>
+      <tr><td class="x">X</td><td>ช</td><td>ช/บ</td><td>ด</td><td>บ</td><td>ช/ด</td><td>บ</td></tr>
+    </table>
+    <label class="file" id="drop">
       <input type="file" id="file" accept="application/pdf,image/*">
-      <strong>เลือกใบเวร</strong>
-      <span>PDF หรือรูปถ่าย</span>
+      เลือกใบเวร <span>PDF หรือรูปถ่าย</span>
     </label>
-    <p class="fine">ใบเวรอ่านในเครื่องนี้เท่านั้น ไม่ถูกส่งออกไปไหน</p>
+    <button id="resume" class="quiet" hidden></button>
+    <p class="fine">เลือกชื่อ ตรวจเวร แล้วลงปฏิทินมือถือพร้อมเตือนก่อนเข้าเวร ใบเวรอ่านในเครื่องนี้ ไม่ถูกส่งออกไปไหน</p>
   </section>
 
   <section id="locate" hidden>
-    <h2 id="hint">แตะบริเวณแถวของคุณเพื่อซูม</h2>
+    <h2 id="hint"></h2>
+    <p id="finding" role="status" hidden></p>
+    <div id="names" hidden></div>
+    <div id="manual">
     <div class="tools">
-      <button id="rotL" aria-label="หมุนซ้าย">⟲ หมุน</button>
-      <button id="rotR" aria-label="หมุนขวา">หมุน ⟳</button>
-      <button id="fit">ดูทั้งใบ</button>
-      <button id="nextPage" hidden>หน้าถัดไป</button>
-      <button id="other" class="quiet">เปลี่ยนไฟล์</button>
+      <button id="rotL" class="plain">หมุนซ้าย</button>
+      <button id="rotR" class="plain">หมุนขวา</button>
+      <button id="fit" class="plain">ดูทั้งใบ</button>
+      <button id="nextPage" class="plain" hidden>หน้าถัดไป</button>
     </div>
     <div id="view"><canvas id="page"></canvas><canvas id="marks"></canvas></div>
     <div id="chosen" hidden>
-      <p>กรอบสีคือช่องที่จะอ่าน ต้องเริ่มที่วันแรกและจบที่วันสุดท้าย</p>
+      <p>แถบไฮไลต์ต้องเริ่มที่วันแรกและจบที่วันสุดท้าย</p>
       <div class="fields">
         <label>วันแรกในใบ <input type="date" id="start"></label>
         <label>จำนวนวัน <input type="number" id="count" min="1" max="62" inputmode="numeric"></label>
@@ -42,16 +52,23 @@
       <p id="dateNote" class="fine"></p>
       <button id="read" class="primary">อ่านเวร</button>
     </div>
+    </div>
+    <div class="tools links">
+      <button id="toNames" class="quiet" hidden>เลือกจากรายชื่อ</button>
+      <button id="toManual" class="quiet" hidden>ไม่มีชื่อฉัน เลือกเองบนภาพ</button>
+      <button id="other" class="quiet">เปลี่ยนไฟล์</button>
+    </div>
   </section>
 
   <section id="review" hidden>
-    <h2>ตรวจเวร</h2>
+    <h2 id="left"></h2>
     <p id="status" role="status"></p>
     <div id="month"></div>
     <ol id="days"></ol>
     <div class="bar">
-      <button id="back" class="quiet">กลับ</button>
+      <button id="google" class="primary" hidden>ส่งเข้า Google Calendar</button>
       <button id="export" class="primary">เพิ่มลงปฏิทิน</button>
+      <button id="back" class="quiet">เปลี่ยนคน</button>
     </div>
   </section>
   <p id="error" role="alert" hidden></p>
@@ -59,22 +76,22 @@
 
 <dialog id="settings">
   <form method="dialog">
-    <header><h2>ปรับแต่ง</h2><button class="primary">เสร็จ</button></header>
+    <header><h2>ปรับแต่ง</h2><button class="quiet">เสร็จ</button></header>
     <h3>เวร</h3>
     <div id="codes"></div>
-    <div class="fields"><label>รหัสใหม่ <input id="newCode" maxlength="8" placeholder="เช่น B"></label><button type="button" id="addCode">เพิ่มรหัส</button></div>
+    <div class="fields"><label>รหัสใหม่ <input id="newCode" maxlength="8" placeholder="เช่น B"></label><button type="button" id="addCode" class="plain">เพิ่มรหัส</button></div>
     <h3>เตือนก่อนเข้าเวร</h3>
     <div id="alerts" class="checks"></div>
-    <div class="checks"><label><input type="checkbox" id="hideOff"> ไม่ต้องลงวันหยุดกับวันลาในปฏิทิน</label></div>
+    <div class="checks one"><label><input type="checkbox" id="hideOff"> ไม่ต้องลงวันหยุดกับวันลาในปฏิทิน</label></div>
     <h3>หน้าตาแอป</h3>
     <div class="fields">
       <label>ธีม <select id="theme"><option value="auto">ตามเครื่อง</option><option value="light">สว่าง</option><option value="dark">มืด</option></select></label>
-      <label>สีหลัก <input type="color" id="accent"></label>
+      <label>สีไฮไลต์ <input type="color" id="accent"></label>
     </div>
-    <p class="fine">ปฏิทินมือถือจะแสดงชื่อกับอีโมจิ ส่วนสีเห็นเฉพาะในแอปนี้</p>
+    <p class="fine">ปฏิทินมือถือจะแสดงชื่อกับอีโมจิ (ถ้าใส่) ส่วนสีเห็นเฉพาะในแอปนี้</p>
     <h3>ทดสอบ</h3>
     <p class="fine">เพิ่มรายการที่จะเริ่มในอีก 5 นาทีและเตือนก่อน 2 นาที เพื่อเช็กว่าเครื่องนี้แจ้งเตือนจริง</p>
-    <div class="fields"><button type="button" id="testAlert">ทดสอบการเตือน</button><button type="button" id="reset" class="quiet">คืนค่าเริ่มต้น</button></div>
+    <div class="fields"><button type="button" id="testAlert" class="plain">ทดสอบการเตือน</button><button type="button" id="reset" class="quiet">คืนค่าเริ่มต้น</button></div>
   </form>
 </dialog>
 <script type="module" src="app.js"></script>

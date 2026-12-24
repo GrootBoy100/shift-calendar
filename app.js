@@ -1,5 +1,8 @@
 import { darkMap, cellAt, rowCells, totalCells } from './grid.js';
 import { loadReader } from './ocr.js';
+import { findRoster } from './roster.js';
+import * as gcal from './gcal.js';
+import { GOOGLE_CLIENT_ID } from './config.js';
 import { DEFAULTS, parseCode, combine, dates, periodLength, toEvents, toICS, checkTotals, guessStart, weekday } from './shifts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,21 +14,34 @@ const LONG = 3000; // ด้านยาวของภาพที่ใช้�
 
 // ---------- การตั้งค่า (เก็บในเครื่องเท่านั้น) ----------
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* โหมดส่วนตัว: ใช้ได้แต่ไม่จำ */ } } };
-let S = { ...structuredClone(DEFAULTS), ...store.get('settings') };
+let S = { ...structuredClone(DEFAULTS), ...store.get('settings2') };
 const device = store.get('device') ?? Math.random().toString(36).slice(2, 10);
 store.set('device', device);
-function save() { store.set('settings', S); applyTheme(); if (days.length) renderReview(); }
+function save() { store.set('settings2', S); applyTheme(); if (days.length) renderReview(); }
 function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = S.theme;
-  r.style.setProperty('--accent', S.accent);
-  const [R, G, B] = [1, 3, 5].map((i) => parseInt(S.accent.slice(i, i + 2), 16));
-  r.style.setProperty('--on', 0.3 * R + 0.59 * G + 0.11 * B > 150 ? '#111' : '#fff');
+  r.style.setProperty('--mark', S.accent);
+  r.style.setProperty('--on-mark', inkOn(S.accent));
+}
+/** สีตัวอักษรที่อ่านออกบนพื้นสีนี้ */
+function inkOn(hex) {
+  const [R, G, B] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.3 * R + 0.59 * G + 0.11 * B > 140 ? '#15171c' : '#ffffff';
+}
+/** ระบายช่องตามรหัสเวร: เวรควบแบ่งทแยง วันหยุดใช้สีเป็นสีตัวอักษร */
+function paint(box, parts) {
+  const cs = parts.map((p) => S.codes[p]), bg = cs.map((c) => c.off ? 'transparent' : c.color);
+  box.classList.toggle('two', parts.length === 2);
+  box.classList.toggle('long', parts.some((p) => p.length > 1));
+  box.style.background = parts.length === 2 ? `linear-gradient(to bottom right, ${bg[0]} 50%, ${bg[1]} 50%)` : bg[0] ?? '';
+  box.replaceChildren(...parts.map((p, i) => { const t = el('i', { textContent: p }); t.style.color = cs[i].off ? (p === 'X' && cs[i].color === DEFAULTS.codes.X.color ? 'var(--red)' : cs[i].color) : inkOn(cs[i].color); return t; }));
 }
 
 // ---------- สถานะ ----------
 let days = [], totals = {};
 let pdf = null, pageNo = 1, img = null, map = null, cells = [], zoom = 1;
+let rows = [], job = 0; // แถวรายชื่อที่หาเจอ; job กันผลของไฟล์เก่ามาทับไฟล์ใหม่
 const page = $('page'), marks = $('marks'), ctx = page.getContext('2d', { willReadFrequently: true });
 const show = (id) => { for (const s of ['pick', 'locate', 'review']) $(s).hidden = s !== id; $('error').hidden = true; scrollTo(0, 0); };
 const fail = (msg) => { $('error').textContent = msg; $('error').hidden = false; $('error').scrollIntoView({ block: 'nearest' }); };
@@ -34,6 +50,7 @@ const fail = (msg) => { $('error').textContent = msg; $('error').hidden = false;
 async function open(file) {
   if (!file) return;
   $('error').hidden = true;
+  job++;
   try {
     pdf = null; pageNo = 1;
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
@@ -49,13 +66,14 @@ async function open(file) {
     }
     $('nextPage').hidden = !(pdf?.numPages > 1);
     show('locate'); fresh();
+    await detect();
   } catch (e) { console.error(e); fail('เปิดไฟล์นี้ไม่ได้ ลองใช้ PDF หรือรูป JPG/PNG'); }
 }
 async function drawPdf() {
   const p = await pdf.getPage(pageNo), v = p.getViewport({ scale: 1 });
   const viewport = p.getViewport({ scale: LONG / Math.max(v.width, v.height) });
   page.width = Math.round(viewport.width); page.height = Math.round(viewport.height);
-  await p.render({ canvas: page, canvasContext: ctx, viewport }).promise;
+  await p.render({ canvas: page, canvasContext: ctx, viewport, intent: 'print' }).promise; // print: ไม่รอ requestAnimationFrame จึงไม่ค้างเมื่อสลับแอป
 }
 /** หมุนภาพเป็นองศา คืนฟังก์ชันแปลงพิกัดเดิมไปพิกัดใหม่ */
 function rotate(deg) {
@@ -68,9 +86,61 @@ function rotate(deg) {
   return (x, y) => [(x - w / 2) * c - (y - h / 2) * s + W / 2, (x - w / 2) * s + (y - h / 2) * c + H / 2];
 }
 function analyse() { img = ctx.getImageData(0, 0, page.width, page.height); map = darkMap(img); }
-function fresh() { img = map = null; cells = []; $('chosen').hidden = true; setZoom(fitZoom()); }
+function fresh() { job++; rows = []; img = map = null; cells = []; manual(true); $('chosen').hidden = true; setZoom(fitZoom()); }
 
 // ---------- 2 หาแถว ----------
+/** สลับระหว่างรายชื่อกับเลือกเองบนภาพ */
+function manual(on) {
+  $('manual').hidden = !on; $('names').hidden = on; $('finding').hidden = true;
+  $('toNames').hidden = !on || !rows.length; $('toManual').hidden = on;
+  if (!on) $('hint').textContent = 'เลือกชื่อของคุณ';
+}
+/** ลองทุกทิศจนเจอหัววันที่ แล้วแสดงรายชื่อ; ถ้าไม่เจอให้เลือกเองบนภาพ */
+async function detect() {
+  const me = ++job;
+  $('manual').hidden = true; $('names').hidden = true; $('toNames').hidden = $('toManual').hidden = true;
+  $('finding').hidden = false; $('hint').textContent = 'กำลังหารายชื่อในใบเวร';
+  $('finding').textContent = readers ? 'ใช้เวลาไม่กี่วินาที' : 'ครั้งแรกโหลดตัวอ่านราว 20 MB';
+  const pause = () => new Promise((f) => setTimeout(f, 20));
+  let found = null;
+  try {
+    await getReaders();
+    for (const turn of page.height > page.width ? [0, -90, 180, -90] : [0, 180, -90, 180]) {
+      if (me !== job) return;
+      if (turn) rotate(turn);
+      await pause(); analyse();
+      found = await findRoster(map, texts);
+      if (found) break;
+    }
+    if (found && me === job) {
+      const f = found.rows[0].first, t = tiltOf(f);
+      if (t) { rotate(-t); analyse(); found = await findRoster(map, texts) ?? null; }
+    }
+  } catch (e) { console.error(e); if (me === job) fail('โหลดตัวอ่านไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วเลือกไฟล์อีกครั้ง'); }
+  if (me !== job) return;
+  rows = found?.rows ?? [];
+  manual(!rows.length);
+  if (!rows.length) return setZoom(fitZoom());
+  $('names').replaceChildren(...rows.map((r) => {
+    const w = r.first.x0 - r.x0, h = r.first.y1 - r.first.y0, c = el('canvas', { width: Math.round(w), height: Math.round(h) });
+    c.getContext('2d').drawImage(page, r.x0, r.name.y0, w, h, 0, 0, c.width, c.height);
+    const b = el('button', { onclick: () => pickRow(r) }, c);
+    b.setAttribute('aria-label', r.text);
+    return b;
+  }));
+}
+async function pickRow(r) {
+  for (const [i, b] of [...$('names').children].entries()) b.classList.toggle('on', rows[i] === r);
+  manual(true);
+  setZoom(Math.max(0.6, fitZoom()));
+  await choose((r.first.x0 + r.first.x1) / 2, (r.first.y0 + r.first.y1) / 2);
+}
+/** องศาที่แถวเอียง หรือ 0 ถ้าไม่ต้องแก้ */
+function tiltOf(first) {
+  const probe = rowCells(map, first, 28), z = probe.at(-1);
+  const t = Math.atan2(z.y0 - first.y0, z.x0 - first.x0) * 180 / Math.PI;
+  return probe.length > 5 && Math.abs(t) > 0.7 && Math.abs(t) < 12 ? t : 0;
+}
 const fitZoom = () => Math.min(1, $('view').clientWidth / page.width);
 function setZoom(z, cx, cy) {
   zoom = z;
@@ -84,23 +154,24 @@ function setZoom(z, cx, cy) {
 function drawMarks() {
   const g = marks.getContext('2d'); g.clearRect(0, 0, marks.width, marks.height);
   if (!cells.length) return;
-  g.fillStyle = S.accent + '40'; g.strokeStyle = S.accent; g.lineWidth = 5;
+  g.fillStyle = S.accent; g.strokeStyle = '#15171c'; g.lineWidth = 5;
   for (const c of cells) g.fillRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0);
   for (const c of [cells[0], cells.at(-1)]) g.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0);
 }
 page.addEventListener('click', async (e) => {
   const x = e.offsetX / zoom, y = e.offsetY / zoom;
   if (zoom <= fitZoom() * 1.01 && zoom < 0.4) return setZoom(0.6, x, y);
-  await choose(x, y);
+  // แตะที่ชื่อก็ได้: หาแถวที่ตรงกัน
+  const r = rows.find((r) => x >= r.x0 && x < r.first.x0 && y >= r.name.y0 && y < r.name.y1);
+  await (r ? pickRow(r) : choose(x, y));
 });
 async function choose(x, y) {
   $('error').hidden = true;
   if (!map) analyse();
   let first = cellAt(map, x, y);
   if (!first) return fail('หาเส้นรอบช่องนี้ไม่เจอ ลองแตะกลางช่องเวรวันแรกอีกครั้ง หรือใช้ภาพที่ชัดกว่านี้');
-  const probe = rowCells(map, first, 28), z = probe.at(-1);
-  const tilt = Math.atan2(z.y0 - first.y0, z.x0 - first.x0) * 180 / Math.PI;
-  if (probe.length > 5 && Math.abs(tilt) > 0.7 && Math.abs(tilt) < 12) { // ภาพเอียง: หมุนให้ตรงก่อนอ่าน
+  const tilt = rows.length ? 0 : tiltOf(first); // มีรายชื่อแล้วแปลว่าหมุนตรงแล้ว
+  if (tilt) { // ภาพเอียง: หมุนให้ตรงก่อนอ่าน
     [x, y] = rotate(-tilt)((first.x0 + first.x1) / 2, (first.y0 + first.y1) / 2);
     analyse();
     first = cellAt(map, x, y) ?? null;
@@ -185,6 +256,7 @@ function options(day) {
   return [el('option', { value: '', textContent: 'เลือกเวร…', disabled: true, selected: !now }), ...list.map((k) => el('option', { value: k, textContent: `${k}  ${k.split('/').map((p) => S.codes[p]?.name ?? p).join('+')}`, selected: k === now }))];
 }
 function thumb(day) {
+  if (!day.cell) return ''; // เปิดจากเวรที่จำไว้ ไม่มีภาพ
   const { x0, y0, x1, y1 } = day.cell, c = el('canvas', { width: 184, height: 116 }), g = c.getContext('2d');
   const m = 4, w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, k = Math.min(184 / w, 116 / h);
   g.fillStyle = '#fff'; g.fillRect(0, 0, 184, 116);
@@ -193,31 +265,43 @@ function thumb(day) {
   return c;
 }
 const times = (day) => toEvents([day], { ...S, hideOff: false }).map((e) => e.allDay ? 'ทั้งวัน' : `${e.start.slice(11)}–${e.end.slice(11)}${e.end.slice(0, 10) > e.start.slice(0, 10) && !e.end.endsWith('00:00') ? ' วันถัดไป' : ''}`).join(', ');
+/** จำเวรล่าสุดไว้ในเครื่อง (ไม่เก็บภาพใบเวรหรือชื่อ) เพื่อกลับมาแก้หรือส่งซ้ำได้ */
+function keep() { store.set('days', { totals, days: days.map(({ date, parts, note, memo, sure, raw }) => ({ date, parts, note, memo, sure, raw })) }); }
 function renderReview() {
   for (const d of days) if (!d.parts.length || d.parts.some((p) => !S.codes[p])) { d.sure = false; d.parts = d.parts.filter((p) => S.codes[p]); }
   const left = days.filter((d) => !d.sure).length, bad = checkTotals(days, totals);
-  const st = $('status'); st.className = left || bad.length ? 'warn' : '';
-  st.textContent = [
-    left ? `เหลือ ${left} วันที่ต้องตรวจ เทียบกับภาพแล้วเลือกให้ถูก` : 'ตรวจครบแล้ว',
+  $('left').textContent = left ? `เหลือ ${left} วันให้ตรวจ` : 'ตรวจครบแล้ว';
+  $('status').textContent = [
+    left ? 'วันที่วงปากกาไว้อ่านไม่ชัด เทียบกับภาพแล้วเลือกให้ถูก' : '',
     ...bad.map((b) => `ยอด ${b.code} ไม่ตรง: ในใบ ${b.printed} แต่ในแอป ${b.read}`),
     !bad.length && Object.keys(totals).length ? `ยอดตรงกับท้ายแถวในใบ (${Object.keys(totals).join(', ')})` : '',
   ].filter(Boolean).join('\n');
-  $('export').textContent = left ? `ตรวจอีก ${left} วัน` : 'เพิ่มลงปฏิทิน';
+  const g = !!GOOGLE_CLIENT_ID && !left;
+  if (GOOGLE_CLIENT_ID) gcal.prepare(GOOGLE_CLIENT_ID).catch(console.error);
+  $('google').hidden = !g;
+  $('export').className = g ? 'quiet' : 'primary';
+  $('export').textContent = left ? `ตรวจอีก ${left} วัน` : g ? 'ปฏิทิน iPhone (ไฟล์ .ics)' : 'เพิ่มลงปฏิทิน';
+  keep();
 
   const lead = new Date(days[0].date).getUTCDay();
   $('month').replaceChildren(...['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((t) => el('b', { textContent: t })), ...Array.from({ length: lead }, () => el('span')),
     ...days.map((d, i) => {
-      const b = el('button', { className: d.sure ? '' : 'check', onclick: () => $('days').children[i].scrollIntoView({ block: 'center' }) },
-        el('span', { textContent: i === 0 || d.date.endsWith('-01') ? thai(d.date) : +d.date.slice(8) }), el('i', { textContent: d.sure ? d.parts.map((p) => S.codes[p].emoji || p).join('') : '?' }), el('span', { textContent: d.parts.join('/') }));
-      b.style.setProperty('--c', S.codes[d.parts.at(-1)]?.color ?? 'var(--line)');
+      const fill = el('span', { className: 'fill' });
+      if (d.parts.length) paint(fill, d.parts); else fill.textContent = '?';
+      const b = el('button', { className: `day${d.sure ? '' : ' check'}${d.memo ? ' memoed' : ''}`, onclick: () => $('days').children[i].scrollIntoView({ block: 'center' }) },
+        el('span', { className: 'no', textContent: i === 0 || d.date.endsWith('-01') ? thai(d.date) : +d.date.slice(8) }), fill);
       return b;
     }));
   $('days').replaceChildren(...days.map((d) => {
     const sel = el('select', { onchange: (e) => { d.parts = e.target.value.split('/'); d.note = ''; d.sure = true; renderReview(); } }, ...options(d));
     sel.setAttribute('aria-label', `เวรวันที่ ${thai(d.date)}`);
-    const right = el('div', {}, sel, el('span', { className: 'when', textContent: (d.parts.length ? times(d) : 'อ่านไม่ออก') + (!d.sure && d.raw ? ` · OCR เห็น “${d.raw}”` : '') }));
+    const right = el('div', {}, sel, el('span', { className: 'when', textContent: (d.parts.length ? times(d) : 'อ่านไม่ออก') + (!d.sure && d.raw ? ` (เห็นเป็น ${d.raw})` : '') }));
     if (!d.sure && d.parts.length) right.append(el('button', { className: 'ok', textContent: 'ถูกแล้ว', onclick: () => { d.sure = true; renderReview(); } }));
-    return el('li', { className: d.sure ? '' : 'check' }, el('time', { dateTime: d.date }, thai(d.date), el('small', { textContent: weekday(d.date) })), d.thumb ??= thumb(d), right);
+    const memo = el('textarea', { className: 'memo', rows: 1, maxLength: 500, value: d.memo ?? '', placeholder: 'เพิ่มรายละเอียด',
+      oninput: () => { d.memo = memo.value.trim(); $('month').querySelectorAll('.day')[days.indexOf(d)].classList.toggle('memoed', !!d.memo); keep(); } });
+    memo.setAttribute('aria-label', `รายละเอียดวันที่ ${thai(d.date)}`);
+    right.append(memo);
+    return el('li', { className: d.sure ? '' : 'check' }, el('time', { dateTime: d.date }, `${+d.date.slice(8)}`, el('small', { textContent: `${weekday(d.date)} ${MONTHS[+d.date.slice(5, 7) - 1]}` })), el('div', { className: 'pic' }, d.thumb ??= thumb(d)), right);
   }));
 }
 
@@ -235,6 +319,22 @@ $('export').onclick = () => {
   if (i >= 0) return $('days').children[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
   download(toICS(toEvents(days, S), S, new Date(), device), `เวร-${days[0].date}.ics`);
 };
+$('google').onclick = async () => {
+  if (!gcal.ready()) return fail('ยังต่อ Google ไม่ได้ รอสักครู่แล้วกดอีกครั้ง หรือใช้ไฟล์ .ics');
+  const b = $('google'), text = b.textContent; $('error').hidden = true; b.disabled = true;
+  try {
+    const events = toEvents(days, S), token = await gcal.signIn();
+    await gcal.sync({ token, calendarId: store.get('calendar'), events, settings: S, first: days[0].date, last: days.at(-1).date,
+      onProgress: (n, id) => { store.set('calendar', id); b.textContent = `กำลังส่ง ${n}/${events.length}`; } });
+    $('left').textContent = 'ส่งเข้า Google Calendar แล้ว';
+    $('status').textContent = `อยู่ในปฏิทินชื่อ "เวร" ${events.length} รายการ ถ้าแก้เวรแล้วกดส่งอีกครั้ง ของเดิมจะถูกแทนที่`;
+    scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) {
+    console.error(e);
+    fail(/popup|access_denied/.test(e.message) ? 'ยังไม่ได้อนุญาต Google Calendar กดส่งแล้วเลือกบัญชีอีกครั้ง' : 'ส่งไม่ครบ กดส่งอีกครั้งได้เลย รายการจะไม่ซ้ำ');
+  }
+  b.textContent = text; b.disabled = false;
+};
 $('testAlert').onclick = () => {
   const at = (min) => new Date(Date.now() + min * 6e4 + 7 * 36e5).toISOString().slice(0, 16), start = at(5);
   download(toICS([{ date: start.slice(0, 10), start, end: at(10), names: ['ทดสอบการเตือน'], emojis: ['🔔'], codes: ['ทดสอบ'], note: '' }], { alerts: [2] }, new Date(), `test${Date.now()}`), 'ทดสอบ.ics');
@@ -244,13 +344,15 @@ $('testAlert').onclick = () => {
 const ALERTS = [[1440, '1 วัน'], [720, '12 ชม.'], [180, '3 ชม.'], [120, '2 ชม.'], [60, '1 ชม.'], [30, '30 นาที']];
 function renderSettings() {
   $('codes').replaceChildren(...Object.entries(S.codes).map(([k, c]) => {
-    const bind = (type, key, aria) => { const i = el('input', { type, value: c[key] ?? '', onchange: () => { if (type === 'time' && !i.value) i.value = c[key]; c[key] = i.value; save(); } }); i.setAttribute('aria-label', `${aria}ของรหัส ${k}`); return i; };
+    const bind = (type, key, aria) => { const i = el('input', { type, value: c[key] ?? '', onchange: () => { if (type === 'time' && !i.value) i.value = c[key]; c[key] = i.value; save(); if (type === 'color') renderSettings(); } }); i.setAttribute('aria-label', `${aria}ของรหัส ${k}`); return i; };
     const off = el('input', { type: 'checkbox', checked: !!c.off, onchange: () => { c.off = off.checked; c.start ||= '08:00'; c.end ||= '16:00'; save(); renderSettings(); } });
     const row = el('div', {});
     if (!c.off) row.append(bind('time', 'start', 'เวลาเริ่ม'), 'ถึง', bind('time', 'end', 'เวลาเลิก'));
     row.append(el('label', {}, off, 'วันหยุด/ลา'));
     if (!Object.hasOwn(DEFAULTS.codes, k)) row.append(el('button', { type: 'button', className: 'quiet', textContent: 'ลบ', onclick: () => { delete S.codes[k]; save(); renderSettings(); } }));
-    return el('div', { className: 'code' }, el('b', { textContent: k }), bind('text', 'emoji', 'อีโมจิ'), bind('text', 'name', 'ชื่อ'), bind('color', 'color', 'สี'), row);
+    const tile = el('b'), emoji = bind('text', 'emoji', 'อีโมจิ'); emoji.placeholder = 'อีโมจิ';
+    paint(tile, [k]);
+    return el('div', { className: 'code' }, tile, bind('text', 'name', 'ชื่อ'), emoji, bind('color', 'color', 'สี'), row);
   }));
   $('alerts').replaceChildren(...ALERTS.map(([min, t]) => el('label', {}, el('input', { type: 'checkbox', checked: S.alerts.includes(min), onchange: (e) => { S.alerts = ALERTS.map((a) => a[0]).filter((m) => m === min ? e.target.checked : S.alerts.includes(m)); save(); } }), t)));
   $('hideOff').checked = S.hideOff; $('theme').value = S.theme; $('accent').value = S.accent;
@@ -262,22 +364,32 @@ $('accent').oninput = (e) => { S.accent = e.target.value; save(); };
 $('addCode').onclick = () => {
   const k = $('newCode').value.replace(/[\s/]/g, '');
   if (!k || Object.hasOwn(S.codes, k)) return $('newCode').focus();
-  S.codes[k] = { name: k, emoji: '🔖', color: '#8a5fb0', start: '08:00', end: '16:00' };
+  S.codes[k] = { name: k, emoji: '', color: '#d3c4e8', start: '08:00', end: '16:00' };
   $('newCode').value = ''; save(); renderSettings();
 };
 $('reset').onclick = () => { if (confirm('คืนชื่อ สี เวลา และการเตือนเป็นค่าเริ่มต้น?')) { S = structuredClone(DEFAULTS); save(); renderSettings(); } };
 
 // ---------- ปุ่ม ----------
+function home() {
+  const last = store.get('days')?.days;
+  $('resume').hidden = !last?.length;
+  if (last?.length) $('resume').textContent = `เปิดเวรล่าสุด ${thai(last[0].date)} ถึง ${thai(last.at(-1).date)}`;
+  show('pick');
+}
 $('file').onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
 $('drop').ondragover = (e) => e.preventDefault();
 $('drop').ondrop = (e) => { e.preventDefault(); open(e.dataTransfer.files[0]); };
 $('rotL').onclick = () => { rotate(-90); fresh(); };
 $('rotR').onclick = () => { rotate(90); fresh(); };
 $('fit').onclick = () => setZoom(fitZoom());
-$('nextPage').onclick = async () => { pageNo = pageNo % pdf.numPages + 1; await drawPdf(); fresh(); };
-$('other').onclick = () => show('pick');
-$('back').onclick = () => show('locate');
+$('nextPage').onclick = async () => { pageNo = pageNo % pdf.numPages + 1; await drawPdf(); fresh(); await detect(); };
+$('other').onclick = home;
+$('resume').onclick = () => { ({ days, totals } = store.get('days')); show('review'); renderReview(); };
+$('back').onclick = () => { if (!page.style.width) return home(); show('locate'); if (rows.length) manual(false); };
+$('toNames').onclick = () => manual(false);
+$('toManual').onclick = () => { cells = []; $('chosen').hidden = true; manual(true); setZoom(fitZoom()); };
 $('start').onchange = () => { if ($('start').value) $('count').value = periodLength($('start').value); extend(); };
 $('count').onchange = extend;
 $('read').onclick = readAll;
 applyTheme();
+home();
