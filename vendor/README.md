@@ -1,4 +1,4 @@
-- ../fonts: IBM Plex Sans Thai Looped, OFL-1.1
+- ../fonts: Sarabun และ Poppins, OFL-1.1
 - pdf.min.mjs, pdf.worker.min.mjs: pdfjs-dist (legacy build), Apache-2.0
 - ort.*: onnxruntime-web, MIT
 - ../model: iapp/OpenThai2.2-OCR-Text-20261127, Apache-2.0 (ดู NOTICE)

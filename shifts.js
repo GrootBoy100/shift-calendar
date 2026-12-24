@@ -17,8 +17,8 @@ export const DEFAULTS = {
   },
   alerts: [720, 60], // นาทีก่อนเริ่มเวร
   hideOff: true,
-  theme: 'auto',
-  accent: '#ffe14d', // สีปากกาไฮไลต์
+  theme: 'light',
+  accent: '#fff1a8', // สีปากกาไฮไลต์
 };
 
 /** ข้อความจาก OCR -> {parts, note, sure}; sure=false แปลว่าต้องให้คนตรวจ */

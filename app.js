@@ -14,10 +14,10 @@ const LONG = 3000; // ด้านยาวของภาพที่ใช้�
 
 // ---------- การตั้งค่า (เก็บในเครื่องเท่านั้น) ----------
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* โหมดส่วนตัว: ใช้ได้แต่ไม่จำ */ } } };
-let S = { ...structuredClone(DEFAULTS), ...store.get('settings3') };
+let S = { ...structuredClone(DEFAULTS), ...store.get('settings4') };
 const device = store.get('device') ?? Math.random().toString(36).slice(2, 10);
 store.set('device', device);
-function save() { store.set('settings3', S); applyTheme(); if (days.length) renderReview(); }
+function save() { store.set('settings4', S); applyTheme(); if (days.length) renderReview(); }
 function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = S.theme;
@@ -27,15 +27,16 @@ function applyTheme() {
 /** สีตัวอักษรที่อ่านออกบนพื้นสีนี้ */
 function inkOn(hex) {
   const [R, G, B] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return 0.3 * R + 0.59 * G + 0.11 * B > 140 ? '#15171c' : '#ffffff';
+  return 0.3 * R + 0.59 * G + 0.11 * B > 140 ? '#1d1f23' : '#ffffff';
 }
-/** ระบายช่องตามรหัสเวร: เวรควบแบ่งทแยง วันหยุดใช้สีเป็นสีตัวอักษร */
+/** ป้ายเวรแบบ Google Calendar: หนึ่งป้ายต่อหนึ่งเวร วันหยุดเป็นตัวหนังสือเฉย ๆ */
 function paint(box, parts) {
-  const cs = parts.map((p) => S.codes[p]), bg = cs.map((c) => c.off ? 'transparent' : c.color);
-  box.classList.toggle('two', parts.length === 2);
-  box.classList.toggle('long', parts.some((p) => p.length > 1));
-  box.style.background = parts.length === 2 ? `linear-gradient(to bottom right, ${bg[0]} 50%, ${bg[1]} 50%)` : bg[0] ?? '';
-  box.replaceChildren(...parts.map((p, i) => { const t = el('i', { textContent: p }); t.style.color = cs[i].off ? (p === 'X' && cs[i].color === DEFAULTS.codes.X.color ? 'var(--red)' : cs[i].color) : inkOn(cs[i].color); return t; }));
+  box.classList.toggle('long', parts.some((p) => p.length > 2));
+  box.replaceChildren(...parts.map((p) => {
+    const c = S.codes[p], t = el('i', { textContent: p });
+    if (c.off) t.style.color = 'var(--dim)'; else { t.style.background = c.color; t.style.color = inkOn(c.color); }
+    return t;
+  }));
 }
 
 // ---------- สถานะ ----------
@@ -272,7 +273,7 @@ function renderReview() {
   const left = days.filter((d) => !d.sure).length, bad = checkTotals(days, totals);
   $('left').textContent = left ? `เหลือ ${left} วันให้ตรวจ` : 'ตรวจครบแล้ว';
   $('status').textContent = [
-    left ? 'วันที่วงปากกาไว้อ่านไม่ชัด เทียบกับภาพแล้วเลือกให้ถูก' : '',
+    left ? 'วันที่เป็นสีน้ำเงินอ่านไม่ชัด เทียบกับภาพแล้วเลือกให้ถูก' : '',
     ...bad.map((b) => `ยอด ${b.code} ไม่ตรง: ในใบ ${b.printed} แต่ในแอป ${b.read}`),
     !bad.length && Object.keys(totals).length ? `ยอดตรงกับท้ายแถวในใบ (${Object.keys(totals).join(', ')})` : '',
   ].filter(Boolean).join('\n');
