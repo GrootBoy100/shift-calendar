@@ -379,7 +379,7 @@ function home() {
   if (last?.length) $('resume').textContent = `เปิดเวรล่าสุด ${thai(last[0].date)} ถึง ${thai(last.at(-1).date)}`;
   show('pick');
 }
-$('file').onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
+for (const id of ['file', 'camera']) $(id).onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
 $('drop').ondragover = (e) => e.preventDefault();
 $('drop').ondrop = (e) => { e.preventDefault(); open(e.dataTransfer.files[0]); };
 $('rotL').onclick = () => { rotate(-90); fresh(); };
